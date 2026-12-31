@@ -1,0 +1,65 @@
+# Synthetic Home Assistant device states. No household-specific data.
+tiles:
+  - tile: appliance
+    name: Dishwasher
+    sizes: [1x1, 2x1, 1x2, 2x2]
+    options:
+      appliance_type: dishwasher
+      remaining: sensor.demo_dishwasher_remaining_program_time
+      operation: sensor.demo_dishwasher_operation_state
+      program: sensor.demo_dishwasher_active_program
+      phase: sensor.demo_dishwasher_program_phase
+      progress: sensor.demo_dishwasher_program_progress
+      door: binary_sensor.demo_dishwasher_door
+      salt: sensor.demo_dishwasher_salt
+      rinse_aid: sensor.demo_dishwasher_rinse_aid
+  - tile: appliance
+    name: Washing machine
+    sizes: [1x1, 2x1, 1x2, 2x2]
+    options:
+      appliance_type: washer
+      remaining: sensor.demo_washer_remaining_program_time
+      operation: sensor.demo_washer_operation_state
+      program: sensor.demo_washer_active_program
+      phase: sensor.demo_washer_process_phase
+      progress: sensor.demo_washer_program_progress
+      detergent1: binary_sensor.demo_washer_i_dos_1_low
+  - tile: appliance
+    name: Dishwasher
+    sizes: [1x1, 2x1, 2x2]
+    options: { appliance_type: dishwasher, operation: sensor.demo_finished_operation_state }
+  - tile: appliance
+    name: Washing machine
+    sizes: [1x1, 2x2]
+    options: { appliance_type: washer, operation: sensor.demo_offline_operation_state }
+  - tile: appliance
+    name: Dishwasher
+    sizes: [1x1, 2x2]
+    options:
+      appliance_type: dishwasher
+      operation: sensor.demo_dishwasher_operation_state
+      remaining: sensor.demo_dishwasher_remaining_program_time
+      door: binary_sensor.demo_open_door
+  - tile: appliance
+    name: Dishwasher
+    sizes: [2x1]
+    options: { appliance_type: dishwasher, operation: sensor.demo_idle_operation_state }
+states:
+  sensor.demo_dishwasher_remaining_program_time: { state: "2.5", attributes: { unit_of_measurement: h } }
+  sensor.demo_dishwasher_operation_state: { state: run }
+  sensor.demo_dishwasher_active_program: { state: dishcare_dishwasher_program_eco50 }
+  sensor.demo_dishwasher_program_phase: { state: mainwash }
+  sensor.demo_dishwasher_program_progress: { state: "45" }
+  binary_sensor.demo_dishwasher_door: { state: "off" }
+  sensor.demo_dishwasher_salt: { state: full }
+  sensor.demo_dishwasher_rinse_aid: { state: nearly_empty }
+  sensor.demo_washer_remaining_program_time: { state: "25", attributes: { unit_of_measurement: min } }
+  sensor.demo_washer_operation_state: { state: pause }
+  sensor.demo_washer_active_program: { state: laundrycare_washer_program_cotton }
+  sensor.demo_washer_process_phase: { state: spinningfinal }
+  sensor.demo_washer_program_progress: { state: "85" }
+  binary_sensor.demo_washer_i_dos_1_low: { state: "on" }
+  sensor.demo_finished_operation_state: { state: finished }
+  sensor.demo_offline_operation_state: { state: unavailable }
+  sensor.demo_idle_operation_state: { state: inactive }
+  binary_sensor.demo_open_door: { state: "on" }

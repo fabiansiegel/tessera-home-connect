@@ -1,0 +1,58 @@
+id: home_connect
+version: 0.1.0
+api: "0.26"
+icon: dishwasher
+maintainer: fabiansiegel
+license: MIT
+stage: beta
+topics: [home]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 36
+
+tiles:
+  - id: appliance
+    name: tile_name
+    icon: dishwasher
+    sizes: { min: 1x1, max: 2x2 }
+    memory: 1400
+    example: tile_example
+    from_device: true
+    options:
+      - id: appliance_type
+        kind: choice
+        label: appliance_type
+        default: auto
+        choices:
+          - { value: auto, label: auto }
+          - { value: washer, label: washer }
+          - { value: dishwasher, label: dishwasher }
+      - { id: remaining, kind: entity, domains: [sensor], matches: [remaining_program_time, remaining_time], attributes: [unit_of_measurement], label: remaining }
+      - { id: operation, kind: entity, domains: [sensor], matches: [operation_state], label: operation }
+      - { id: progress, kind: entity, domains: [sensor], matches: [program_progress], attributes: [unit_of_measurement], label: progress }
+      - { id: program, kind: entity, domains: [sensor, select], matches: [active_program, selected_program], label: program }
+      - { id: phase, kind: entity, domains: [sensor], matches: [program_phase, process_phase], label: phase }
+      - { id: door, kind: entity, domains: [sensor, binary_sensor], matches: [door_state, door], label: door }
+      - { id: connection, kind: entity, domains: [binary_sensor], matches: [connection, connected], label: connection, group: extra_sensors }
+      - { id: salt, kind: entity, domains: [sensor, binary_sensor], matches: [salt, salt_low], label: salt, group: extra_sensors }
+      - { id: rinse_aid, kind: entity, domains: [sensor, binary_sensor], matches: [rinse_aid, rinse_aid_low], label: rinse_aid, group: extra_sensors }
+      - { id: detergent1, kind: entity, domains: [sensor, binary_sensor], matches: [i_dos_1_fill_level, i_dos_1_low], label: detergent1, group: extra_sensors }
+      - { id: detergent2, kind: entity, domains: [sensor, binary_sensor], matches: [i_dos_2_fill_level, i_dos_2_low], label: detergent2, group: extra_sensors }
+      - { id: error, kind: entity, domains: [binary_sensor], matches: [fatal_error], label: error, group: extra_sensors }
+      - { id: message, kind: entity, domains: [sensor], matches: [message], label: message, group: extra_sensors }
+      - id: duration_unit
+        kind: choice
+        label: duration_unit
+        group: appearance
+        default: auto
+        choices:
+          - { value: auto, label: auto }
+          - { value: h, label: hours }
+          - { value: min, label: minutes }
+          - { value: s, label: seconds }
+      - { id: show_program, kind: toggle, label: show_program, default: true, group: appearance }
+      - { id: show_phase, kind: toggle, label: show_phase, default: true, group: appearance }
+      - { id: show_progress, kind: toggle, label: show_progress, default: true, group: appearance }
+      - { id: show_end, kind: toggle, label: show_end, default: true, group: appearance }
+      - { id: show_warnings, kind: toggle, label: show_warnings, default: true, group: appearance }

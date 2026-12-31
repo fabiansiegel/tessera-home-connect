@@ -1,0 +1,91 @@
+#include "../components/home_connect/model.h"
+#include <cassert>
+#include <iostream>
+using namespace esphome::home_connect;
+
+int main() {
+  assert(operation("run") == Status::RUNNING);
+  assert(operation("BSH.Common.EnumType.OperationState.Run") == Status::RUNNING);
+  assert(operation("pause") == Status::PAUSED);
+  assert(operation("delayedstart") == Status::DELAYED);
+  assert(operation("actionrequired") == Status::ATTENTION);
+  assert(operation("finished") == Status::FINISHED);
+  assert(operation("inactive") == Status::OFF);
+  assert(operation("error") == Status::ERROR);
+  assert(operation("unavailable") == Status::UNKNOWN);
+  assert(operation("unexpected") == Status::UNKNOWN);
+  assert(remaining_seconds("3.75", "h") == 13500);
+  assert(remaining_seconds("25", "min") == 1500);
+  assert(remaining_seconds("65", "s") == 65);
+  assert(remaining_seconds("0", "h") == 0);
+  assert(remaining_seconds("0.001", "h") == 4);
+  assert(remaining_seconds("-1", "h") == -1);
+  assert(remaining_seconds("unavailable", "h") == -1);
+  assert(remaining_seconds("unknown", "h") == -1);
+  assert(remaining_seconds("2", "") == -1);
+  assert(remaining_seconds("nan", "h") == -1);
+  assert(remaining_seconds("inf", "h") == -1);
+  assert(remaining_seconds("3x", "h") == -1);
+  assert(remaining_seconds("1e20", "h") == -1);
+  assert(minutes_left(13500) == 225);
+  assert(minutes_left(1) == 1);
+  assert(minutes_left(0) == 0);
+  assert(minutes_left(-1) == -1);
+  assert(progress_percent("20.3") == 20);
+  assert(progress_percent("100") == 100);
+  assert(progress_percent("101") == -1);
+  assert(progress_percent("unavailable") == -1);
+  assert(door_open("on"));
+  assert(door_open("ajar"));
+  assert(door_open("BSH.Common.EnumType.DoorState.Open"));
+  assert(!door_open("locked"));
+  assert(!door_open("off"));
+  assert(!door_open("unavailable"));
+  assert(low_supply("nearly_empty"));
+  assert(low_supply("poor"));
+  assert(low_supply("on"));
+  assert(!low_supply("full"));
+  assert(!low_supply("unknown"));
+  assert(message_attention("low_water_pressure"));
+  assert(!message_attention("none"));
+  assert(!message_attention("software_update_available"));
+  assert(show_remaining(Status::RUNNING, false, 1));
+  assert(show_remaining(Status::PAUSED, false, 60));
+  assert(!show_remaining(Status::RUNNING, true, 600));
+  assert(!show_remaining(Status::OFF, false, 600));
+  assert(!show_remaining(Status::UNKNOWN, false, 600));
+  assert(!show_remaining(Status::FINISHED, false, 600));
+  assert(!show_remaining(Status::RUNNING, false, 0));
+  assert(infer_device("dishcare_dishwasher_program_eco50","",false,false) == Device::DISHWASHER);
+  assert(infer_device("","spinningfinal",false,false) == Device::WASHER);
+  assert(infer_device("","",true,false) == Device::WASHER);
+  assert(infer_device("","",false,true) == Device::DISHWASHER);
+  assert(infer_device("","",false,false) == Device::UNKNOWN);
+  assert(std::string(program_key("dishcare_dishwasher_program_eco50")) == "p_eco");
+  assert(std::string(program_key("LaundryCare.Washer.Program.Cotton")) == "p_cotton");
+  assert(std::string(program_key("laundrycare_washer_program_cotton_eco4060")) == "p_cotton_eco");
+  assert(std::string(program_key("unknown")) == "");
+  assert(std::string(program_key("some_new_program")) == "p_other");
+  assert(std::string(phase_key("mainwash")) == "f_mainwash");
+  assert(std::string(phase_key("spinningfinal")) == "f_spin");
+  assert(std::string(phase_key("unknown")) == "");
+
+  Deadline d;
+  d.update(Status::RUNNING, false, 600, 0);
+  assert(d.end == 0);
+  d.update(Status::RUNNING, false, 600, 100000);
+  assert(d.end == 100600);
+  d.update(Status::RUNNING, false, 600, 100010);
+  assert(d.end == 100600);  // Same reading does not drift.
+  d.update(Status::RUNNING, false, 540, 100060);
+  assert(d.end == 100600);
+  d.update(Status::PAUSED, false, 540, 100070);
+  assert(d.end == 0);
+  d.update(Status::RUNNING, false, 540, 100090);
+  assert(d.end == 100630);
+  d.update(Status::RUNNING, true, 540, 100100);
+  assert(d.end == 0);
+  d.update(Status::FINISHED, false, 540, 100100);
+  assert(d.end == 0);
+  std::cout << "Model tests passed\n";
+}

@@ -1,0 +1,53 @@
+name: Tessera firmware bench
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: home_connect
+          persist-credentials: false
+      - name: Check out official tools
+        uses: actions/checkout@v4
+        with:
+          repository: MaxGramser/tessera-plugins
+          ref: a146e1b7237757d85fed41c82c774b3782eb73f2
+          path: tessera-plugins
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install official bench prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev git python3-venv pkg-config
+          python -m pip install pyyaml
+      - name: Official manifest and component check
+        run: python tessera-plugins/tools/check.py home_connect
+      - name: Set up official ESPHome bench
+        run: python tessera-plugins/tools/preview.py --setup
+      - name: Compile and render all four standard screens
+        run: python tessera-plugins/tools/preview.py home_connect --strict
+      - name: Syntax check against the built firmware
+        run: python tessera-plugins/tools/syntax.py home_connect
+      - name: Render official store thumbnail
+        run: python tessera-plugins/tools/store_image.py home_connect --from home_connect/.preview
+      - name: Recheck with the thumbnail
+        run: python tessera-plugins/tools/check.py home_connect
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tessera-native-preview
+          include-hidden-files: true
+          path: |
+            home_connect/.preview/
+            home_connect/store.png
+          if-no-files-found: warn

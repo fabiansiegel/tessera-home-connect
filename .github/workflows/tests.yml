@@ -1,0 +1,15 @@
+name: Tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - run: python tests/test_project.py
+      - run: g++ -std=c++17 -Wall -Wextra -Werror tests/test_model.cpp -o /tmp/home-connect-test && /tmp/home-connect-test
