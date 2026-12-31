@@ -236,6 +236,16 @@ class ApplianceTile : public tessera::Tile {
     const int reserve_text = std::max(ui::text_width(hero, Font::BODY), ui::text_width(title, Font::BODY));
     const int room = std::max(width_/4, width_-reserve_text-2*gap);
     const int size = tall ? std::min({width_, h*46/100, h-2*line-2*gap}) : std::min({h,width_*40/100,room});
+    // A wide warning can use a row below both columns on small landscape screens.
+    const int column = tall ? width_ : width_ - size - 2*gap;
+    const int warning_width = ui::text_width(warning, Font::BODY);
+    const bool across = !tall && warning_width > column && warning_width <= width_
+        && h >= std::max(size, 2*line+gap) + line + gap;
+    if (across) {
+      label(warning_, warning, Font::BODY, (width_-warning_width)/2, h-line, warning_width, line);
+      h -= line+gap;
+    }
+    const std::string local_warning = across ? "" : warning;
     box(pic.obj, tall ? (width_-size)/2 : 0, tall ? 0 : (h-size)/2, size, size);
     visible(pic.obj,true);
     lv_obj_invalidate(pic.obj);
@@ -243,13 +253,13 @@ class ApplianceTile : public tessera::Tile {
     const int w = width_-x;
     const int top = tall ? size + gap : 0;
     const int space = h-top;
-    const int wanted = (!warning.empty() ? 1 : 0) + (!context.empty() ? 1 : 0);
+    const int wanted = (!local_warning.empty() ? 1 : 0) + (!context.empty() ? 1 : 0);
     const int reserve = std::min(wanted, (space-2*line-gap)/(line+gap)) * (line+gap);
     const Font big = fitting(hero,w,space-line-gap-reserve,Font::VALUE);
     const int bh = ui::line_height(big);
     int used = line + gap + bh;
     lv_obj_t *rows[] = {warning_,summary_,foot_,extra_,percentage_};
-    std::string text[] = {warning,context,end,program,percent >= 0 ? std::to_string(percent)+"%" : ""};
+    std::string text[] = {local_warning,context,end,program,percent >= 0 ? std::to_string(percent)+"%" : ""};
     for (auto &row : text) {
       if (row.empty() || used+gap+line > space || ui::text_width(row,Font::BODY) > w) row.clear();
       else used += gap+line;
@@ -261,7 +271,7 @@ class ApplianceTile : public tessera::Tile {
       y += ui::line_height(font)+gap;
     };
     ui::set_color(title_,theme::MUTED);
-    put(title_, !warning.empty() && text[0].empty() ? warning : title, Font::BODY);
+    put(title_, !local_warning.empty() && text[0].empty() ? local_warning : title, Font::BODY);
     put(hero_,hero,big);
     for (int i=0; i<5; ++i) if (!text[i].empty()) put(rows[i],text[i],Font::BODY);
   }
