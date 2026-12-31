@@ -7,3 +7,4 @@
 - Device-assisted entity selection, manual entity assignment, and configurable appearance.
 - English, German, French and Spanish translations.
 - Pre-release development build: manifest and host-side tests are separate from physical-device validation.
+- Pre-release visual refinement: improve contrast of warning and finished states in both themes using native Tessera foreground colours.

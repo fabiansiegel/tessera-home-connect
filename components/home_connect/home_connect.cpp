@@ -180,14 +180,17 @@ class ApplianceTile : public tessera::Tile {
     const bool good = status_ == Status::FINISHED;
     const bool error = status_ == Status::ERROR || (warnings_on_ && (warning_bits_ & ERROR));
     const std::string warning = warning_text();
-    const Tone tone = error ? Tone::ALERT : good ? Tone::GOOD :
-        (open_ || status_ == Status::PAUSED || status_ == Status::ATTENTION || status_ == Status::DELAYED) ? Tone::BUSY :
-        running ? Tone::ACCENT : Tone::NORMAL;
+    const bool tinted = error || !warning.empty() || good;
     ui::set_card_color(error ? tessera::CardColor::RED : !warning.empty() ? tessera::CardColor::ORANGE :
                       good ? tessera::CardColor::GREEN : tessera::CardColor::NONE);
-    ui::set_tone(icon_, error ? Tone::ALERT : !warning.empty() ? Tone::BUSY : tone, theme::MUTED);
-    ui::set_tone(hero_, error || good ? tone : Tone::NORMAL, theme::INK);
-    ui::set_tone(warning_, error ? Tone::ALERT : Tone::BUSY, theme::INK);
+    // Let the card carry the status hue. Use the theme's foreground text
+    // colour rather than repeating orange/green ink on the tinted ground.
+    ui::set_color(icon_, theme::INK);
+    ui::set_color(hero_, theme::INK);
+    ui::set_color(warning_, theme::INK);
+    // Progress is a reading, not another warning. Keep it legible in both
+    // themes, using the normal accent only on a neutral card.
+    const auto progress_role = tinted ? theme::INK : theme::ACCENT;
     const std::string state = tr(open_ && status_ != Status::UNKNOWN ? "door_open" : status_key(status_));
     const std::string hero = timed ? left() : state;
     const std::string prog = (running && program_on_ && *program_key_) ? tr(program_key_) : "";
@@ -266,7 +269,7 @@ class ApplianceTile : public tessera::Tile {
       lv_obj_set_style_arc_width(ring_, thickness, LV_PART_MAIN);
       lv_obj_set_style_arc_width(ring_, thickness, LV_PART_INDICATOR);
       lv_obj_set_style_arc_color(ring_, ui::color(theme::TRACK), LV_PART_MAIN);
-      lv_obj_set_style_arc_color(ring_, ui::tone_color(tone, theme::ACCENT), LV_PART_INDICATOR);
+      lv_obj_set_style_arc_color(ring_, ui::color(progress_role), LV_PART_INDICATOR);
       lv_arc_set_value(ring_, p);
       visible(ring_, true);
       const int pw = ui::text_width(pct, Font::BODY);
@@ -276,7 +279,7 @@ class ApplianceTile : public tessera::Tile {
       bottom -= bar_h;
       box(track_, 0, bottom, width_, bar_h);
       box(fill_, 0, bottom, std::max(1, width_ * p / 100), bar_h);
-      ui::set_fill(fill_, tone, theme::ACCENT);
+      ui::set_fill(fill_, Tone::NORMAL, progress_role);
       visible(track_, true);
       visible(fill_, p > 0);
       bottom -= gap;

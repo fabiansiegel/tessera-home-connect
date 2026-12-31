@@ -11,14 +11,16 @@ This is a development candidate, not an already tested firmware binary.
 
 - Ran the official `tools/new_plugin.py home_connect <folder>` in an isolated template directory; retained its generated repository instructions (`AGENTS.md` and `CLAUDE.md`) in this existing implementation. The generator was applied retrospectively, not before the original drawing code.
 - Attempted the official bench setup: firmware clone failed at TLS certificate validation in this environment. No certificate bypass was used. SDL2 and ESPHome are also absent.
-- Prepared an automated firmware bench workflow using the official tools at commit `a146e1b7237757d85fed41c82c774b3782eb73f2`. It has not yet been executed by GitHub Actions.
+- GitHub Actions ran the host-side tests and official manifest and component checker on the initial commit: **passed**.
+- First native firmware bench: [run 52867602525](https://github.com/fabiansiegel/tessera-home-connect/actions/runs/52867602525), official tools at commit `a146e1b7237757d85fed41c82c774b3782eb73f2`. All four native firmware builds and render runs succeeded (CYD, Guition, Waveshare 4.3-inch portrait and JC8012P4A1 10.1-inch). Strict visual checking exited 2 with 34 warnings about low-contrast warning icons/labels and finished text on tinted cards in light mode. Reviewed the overview and representative small/large light/dark images. The first bench also showed that the running-time hero could be larger on the 10-inch board, and the smallest CYD tile can omit a warning message when space is insufficient.
+- First visual revision: let the background carry the warning/finished/error colour and use the theme's foreground colour for readable text, icons and progress on tinted cards. This revision needs a repeat strict bench; its visual success is not yet verified.
 
 ## Still required
 
-- Build the C++ drawing component against the exact released Tessera/ESPHome firmware used by the target screen. The full official bench toolchain (ESPHome, LVGL, upstream checkout and build dependencies) was not available locally. A model test is not a firmware compilation.
-- Run the upstream strict bench and inspect every layout and locale in both themes. Then generate `store.png` using the official tool.
+- Confirm the revised C++ with the official native firmware bench and build for the exact physical target screen. The first native build is not a hardware test.
+- Repeat the upstream strict bench until there are no warnings, inspect every supported layout in both themes, and verify all four translations on a screen. Generate and review `store.png` using the official tool after a clean bench.
 - Test on a physical screen: device autofill, correct unit conversion on live values, all tile sizes, warning rendering, door semantics, unavailable devices, reboot/update recovery.
-- The maintainer is set to the intended public repository owner. Confirm that the eventual repository is under that account. The package itself is independent of any household.
+- Repository owner and manifest maintainer match. The package itself is independent of any household.
 - Verify that Home Connect integration variants expose compatible sensor states; add fixtures for additional documented state values through tests.
 
 The full tile visibility feature is intentionally deferred rather than implemented through an undocumented hack.
