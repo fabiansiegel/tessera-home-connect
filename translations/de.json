@@ -34,7 +34,13 @@
     "show_phase": "Phase anzeigen",
     "show_progress": "Fortschritt anzeigen",
     "show_end": "Voraussichtliches Ende anzeigen",
-    "show_warnings": "Warnungen anzeigen"
+    "show_warnings": "Warnungen anzeigen",
+    "display_style": "Ansicht",
+    "bar": "Restzeit mit Balken",
+    "ring": "Restzeit mit Ring",
+    "finish": "Endzeit",
+    "illustration": "Gerätebild",
+    "animate": "Gerätebild animieren"
   },
   "screen": {
     "appliance": "Gerät",

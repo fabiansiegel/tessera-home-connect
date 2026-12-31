@@ -4,6 +4,7 @@ tiles:
     name: Dishwasher
     sizes: [1x1, 2x1, 1x2, 2x2]
     options:
+      display_style: illustration
       appliance_type: dishwasher
       remaining: sensor.demo_dishwasher_remaining_program_time
       operation: sensor.demo_dishwasher_operation_state
@@ -17,6 +18,7 @@ tiles:
     name: Washing machine
     sizes: [1x1, 2x1, 1x2, 2x2]
     options:
+      display_style: illustration
       appliance_type: washer
       remaining: sensor.demo_washer_remaining_program_time
       operation: sensor.demo_washer_operation_state
@@ -36,6 +38,7 @@ tiles:
     name: Dishwasher
     sizes: [1x1, 2x2]
     options:
+      display_style: illustration
       appliance_type: dishwasher
       operation: sensor.demo_dishwasher_operation_state
       remaining: sensor.demo_dishwasher_remaining_program_time
@@ -44,7 +47,16 @@ tiles:
     name: Dishwasher
     sizes: [2x1]
     options: { appliance_type: dishwasher, operation: sensor.demo_idle_operation_state }
+  - tile: appliance
+    name: Washer
+    sizes: [2x2]
+    options: { appliance_type: washer, display_style: illustration, operation: sensor.demo_pause, phase: sensor.demo_washer_process_phase, remaining: sensor.demo_washer_remaining_program_time }
+  - tile: appliance
+    name: Dishwasher
+    sizes: [2x2]
+    options: { display_style: finish, operation: sensor.demo_dishwasher_operation_state, remaining: sensor.demo_dishwasher_remaining_program_time }
 states:
+  sensor.demo_pause: { state: pause }
   sensor.demo_dishwasher_remaining_program_time: { state: "2.5", attributes: { unit_of_measurement: h } }
   sensor.demo_dishwasher_operation_state: { state: run }
   sensor.demo_dishwasher_active_program: { state: dishcare_dishwasher_program_eco50 }
@@ -54,11 +66,11 @@ states:
   sensor.demo_dishwasher_salt: { state: full }
   sensor.demo_dishwasher_rinse_aid: { state: nearly_empty }
   sensor.demo_washer_remaining_program_time: { state: "25", attributes: { unit_of_measurement: min } }
-  sensor.demo_washer_operation_state: { state: pause }
+  sensor.demo_washer_operation_state: { state: run }
   sensor.demo_washer_active_program: { state: laundrycare_washer_program_cotton }
   sensor.demo_washer_process_phase: { state: spinningfinal }
   sensor.demo_washer_program_progress: { state: "85" }
-  binary_sensor.demo_washer_i_dos_1_low: { state: "on" }
+  binary_sensor.demo_washer_i_dos_1_low: { state: "off" }
   sensor.demo_finished_operation_state: { state: finished }
   sensor.demo_offline_operation_state: { state: unavailable }
   sensor.demo_idle_operation_state: { state: inactive }

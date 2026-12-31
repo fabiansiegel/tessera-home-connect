@@ -27,7 +27,7 @@ class ProjectTest(unittest.TestCase):
 
     def test_manifest(self):
         self.assertEqual(self.manifest["id"], "home_connect")
-        self.assertEqual(self.manifest["version"], "0.1.0")
+        self.assertEqual(self.manifest["version"], "0.1.1")
         self.assertEqual(len(self.manifest["tiles"]), 1)
         tile = self.manifest["tiles"][0]
         self.assertTrue(tile["from_device"])
@@ -66,7 +66,7 @@ class ProjectTest(unittest.TestCase):
             self.assertRegex(entity, r"^(?:binary_sensor|sensor)\.demo_")
         for tile in sample["tiles"]:
             for key, value in tile["options"].items():
-                if key != "appliance_type":
+                if key in {o["id"] for o in self.manifest["tiles"][0]["options"] if o["kind"] == "entity"}:
                     self.assertIn(value, sample["states"])
 
 

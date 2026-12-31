@@ -1,6 +1,6 @@
 id: home_connect
-version: 0.1.0
-api: "0.26"
+version: 0.1.1
+api: "0.27"
 icon: dishwasher
 maintainer: fabiansiegel
 license: MIT
@@ -9,14 +9,14 @@ topics: [home]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 36
+flash_kb: 48
 
 tiles:
   - id: appliance
     name: tile_name
     icon: dishwasher
     sizes: { min: 1x1, max: 2x2 }
-    memory: 1400
+    memory: 3200
     example: tile_example
     from_device: true
     options:
@@ -41,6 +41,18 @@ tiles:
       - { id: detergent2, kind: entity, domains: [sensor, binary_sensor], matches: [i_dos_2_fill_level, i_dos_2_low], label: detergent2, group: extra_sensors }
       - { id: error, kind: entity, domains: [binary_sensor], matches: [fatal_error], label: error, group: extra_sensors }
       - { id: message, kind: entity, domains: [sensor], matches: [message], label: message, group: extra_sensors }
+      - id: display_style
+        kind: choice
+        label: display_style
+        group: appearance
+        default: auto
+        choices:
+          - { value: auto, label: auto }
+          - { value: bar, label: bar }
+          - { value: ring, label: ring }
+          - { value: finish, label: finish }
+          - { value: illustration, label: illustration }
+      - { id: animate, kind: toggle, label: animate, default: true, group: appearance }
       - id: duration_unit
         kind: choice
         label: duration_unit

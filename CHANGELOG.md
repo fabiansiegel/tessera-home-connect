@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Add optional animated washer and dishwasher illustrations, a phase guide and selectable progress and finish-time layouts.
+- Keep card backgrounds neutral. Preserve device-assisted entity selection and read-only behaviour.
+- Add appearance settings in all four languages. Requires plugin API 0.27.
+
 ## 0.1.0
 
 - Initial read-only appliance tile for Home Connect-compatible washing machines and dishwashers.

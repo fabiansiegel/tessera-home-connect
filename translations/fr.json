@@ -34,7 +34,13 @@
     "show_phase": "Afficher la phase",
     "show_progress": "Afficher la progression",
     "show_end": "Afficher l’heure de fin estimée",
-    "show_warnings": "Afficher les alertes"
+    "show_warnings": "Afficher les alertes",
+    "display_style": "Affichage",
+    "bar": "Durée et barre",
+    "ring": "Durée et anneau",
+    "finish": "Heure de fin",
+    "illustration": "Illustration",
+    "animate": "Animer l’illustration"
   },
   "screen": {
     "appliance": "Appareil",

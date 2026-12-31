@@ -179,4 +179,22 @@ inline const char *phase_key(const std::string &raw) {
   for (const auto &entry : values) if (v == entry.value) return entry.key;
   return "";  // Never show raw or untranslated internal codes.
 }
+
+// These are phase families, never an estimate based on elapsed time.
+inline int stage_for(Device device, const std::string &key) {
+  if (device == Device::WASHER) {
+    if (key == "f_washing" || key == "f_prewash") return 0;
+    if (key == "f_rinsing") return 1;
+    if (key == "f_spin") return 2;
+  } else if (device == Device::DISHWASHER) {
+    if (key == "f_mainwash" || key == "f_prerinse") return 0;
+    if (key == "f_finalrinse" || key == "f_rinsing") return 1;
+    if (key == "f_drying") return 2;
+  }
+  return -1;
+}
+
+inline bool moving(Status status, bool open, int stage, bool animate) {
+  return animate && status == Status::RUNNING && !open && stage >= 0;
+}
 }  // namespace esphome::home_connect

@@ -22,6 +22,14 @@ A read-only appliance status tile for Tessera screens and Home Assistant. It is 
 7. Confirm the remaining-time unit (Auto reads the sensor's `unit_of_measurement`; override with hours/minutes/seconds if it is missing). Progress is assumed to be 0–100 percent.
 8. Choose a tile size, save and send; verify a running, paused and finished program before using it unattended.
 
+## Display styles
+
+Under **Appearance → Display style**, choose **Illustration** for a machine next to the reading. Use 2×2 for the most detail. A 1×2 tile stacks the picture and reading. The drawing follows the reported phase, with a washer drum or dishwasher jets and steam. The highlighted phase is the current one. The strip is a guide, not a prediction of the program sequence.
+
+Assign the phase sensor and select the appliance type if automatic detection is inconclusive. An unknown device uses the standard layout. Missing or unsupported phases leave the picture still. Pausing, opening the door or switching off **Animate illustration** stops motion. The picture is symbolic and does not measure drum speed. The progress ring or bar uses the progress sensor. Warning text takes priority over optional details.
+
+**Automatic** keeps the original size-dependent layout. **Time with bar** and **Time with ring** prefer the selected progress indicator where space permits. **Finish time** shows an estimated clock time when a running cycle has a valid estimate and the end-time setting is enabled. Otherwise it falls back to remaining time or status. Cards use neutral backgrounds.
+
 The editor may show a generic placeholder instead of the firmware layout. It cannot execute the C++ drawing code.
 
 ## Sensor compatibility
@@ -39,7 +47,7 @@ Warnings show the highest-priority available warning and a count of additional w
 - The public Tessera plugin API does not expose a documented hook to remove an entire tile from the grid based on state. Inactive appliances show a neutral status; the grid slot remains allocated.
 - Automatic program decoding covers the common Home Connect options and is not exhaustive.
 - Actual firmware build, native preview bench and physical screen testing are required before public release; see `VALIDATION.md`.
-- The manifest uses plugin API 0.26 for device-assisted entity configuration. Compatibility must still be confirmed against the installed Tessera firmware/API and ESPHome version.
+- The manifest uses plugin API 0.27 for instrument colours. Compatibility must still be confirmed against the installed Tessera firmware/API and ESPHome version.
 - Display labels follow the Tessera firmware language; editor text follows the editor language.
 
 ## Developing and releasing
@@ -60,6 +68,6 @@ Before publishing: confirm that the repository owner matches the maintainer hand
 - Pause/resume and cancel where the appliance integration exposes them.
 - Capability detection per appliance; unsupported or unavailable controls are not offered.
 - Explicit confirmation for cancel/abort and any command that may start a cycle. Respect door locks, remote-start permissions, appliance interlocks and Home Assistant's state. Never bypass these protections or assume a command succeeded.
-- Commands and their allowed actions will be declared explicitly; no control permission is requested in 0.1.0.
+- Commands and their allowed actions will be declared explicitly; no control permission is requested in 0.1.x.
 
 This is an independent community project, not affiliated with Tessera, Home Assistant, BSH or Home Connect. MIT licensed.

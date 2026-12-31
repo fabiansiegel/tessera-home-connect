@@ -87,5 +87,19 @@ int main() {
   assert(d.end == 0);
   d.update(Status::FINISHED, false, 540, 100100);
   assert(d.end == 0);
+  assert(stage_for(Device::WASHER, phase_key("washing")) == 0);
+  assert(stage_for(Device::WASHER, phase_key("rinsing")) == 1);
+  assert(stage_for(Device::WASHER, phase_key("spinningfinal")) == 2);
+  assert(stage_for(Device::DISHWASHER, phase_key("mainwash")) == 0);
+  assert(stage_for(Device::DISHWASHER, phase_key("finalrinse")) == 1);
+  assert(stage_for(Device::DISHWASHER, phase_key("drying")) == 2);
+  assert(stage_for(Device::UNKNOWN, "f_spin") == -1);
+  assert(stage_for(Device::WASHER, "f_drying") == -1);
+  assert(moving(Status::RUNNING, false, 1, true));
+  assert(!moving(Status::RUNNING, true, 1, true));
+  assert(!moving(Status::RUNNING, false, 1, false));
+  assert(!moving(Status::RUNNING, false, -1, true));
+  for (auto s : {Status::PAUSED, Status::UNKNOWN, Status::ERROR, Status::FINISHED, Status::DELAYED})
+    assert(!moving(s, false, 1, true));
   std::cout << "Model tests passed\n";
 }

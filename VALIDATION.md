@@ -2,7 +2,11 @@
 
 This is a development candidate, not an already tested firmware binary.
 
-## Executed
+## 0.1.1 development checks
+
+Run the project tests, including phase mapping and motion guards, and the official checker. The illustration needs a new strict firmware bench and visual inspection before deployment. Check animation on hardware during a real cycle, including pause, door open and missing phase. Earlier screenshots cover only the earlier layout.
+
+## 0.1.0 history
 
 - Official Tessera plugins `tools/check.py` using the upstream manifest validator and boards catalog retrieved from the public upstream repositories (plugin API 0.40): **passed**, including requirements. The checker noted the absence of the store image.
 - Five Python project checks: **passed** (localization completeness and placeholders, manifest structure, read-only permissions, screen translation keys, synthetic preview data).

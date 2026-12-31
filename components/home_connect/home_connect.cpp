@@ -1,5 +1,6 @@
 #include "home_connect.h"
-#include "model.h"
+#include "esphome/core/hal.h"
+#include "illustration.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -35,7 +36,12 @@ bool is_set(JsonObjectConst options, const char *key) {
 
 class ApplianceTile : public tessera::Tile {
  public:
-  explicit ApplianceTile(const tessera::Plugin *plugin) : plugin_(plugin) {}
+  explicit ApplianceTile(HomeConnect *plugin) : plugin_(plugin) {}
+  ~ApplianceTile() override {
+    if (!picture_.obj) return;
+    auto &list = plugin_->pictures;
+    list.erase(std::remove(list.begin(), list.end(), &picture_), list.end());
+  }
 
   void create(const tessera::TileContext &c) override {
     width_ = c.width;
@@ -55,6 +61,19 @@ class ApplianceTile : public tessera::Tile {
     end_on_ = c.options["show_end"] | true;
     warnings_on_ = c.options["show_warnings"] | true;
 
+    const std::string style = c.options["display_style"] | "auto";
+    finish_ = style == "finish";
+    animate_ = c.options["animate"] | true;
+    if (style == "illustration") {
+      picture_.create(c.parent);
+      plugin_->pictures.push_back(&picture_);
+      if (detail_ && c.columns >= 2) {
+        for (int i=0; i<3; ++i) {
+          marks_[i] = ui::block(c.parent, theme::TRACK);
+          stages_[i] = ui::label(c.parent, Font::BODY, theme::MUTED);
+        }
+      }
+    }
     icon_ = ui::label(c.parent, Font::ICON_SMALL, theme::ACCENT);
     title_ = ui::label(c.parent, Font::TITLE, theme::INK);
     summary_ = ui::label(c.parent, Font::BODY, theme::MUTED);
@@ -68,7 +87,7 @@ class ApplianceTile : public tessera::Tile {
     lv_obj_set_style_radius(track_, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_radius(fill_, LV_RADIUS_CIRCLE, 0);
 
-    if (detail_) {
+    if (style == "ring" || (detail_ && (style == "auto" || style == "illustration"))) {
       ring_ = lv_arc_create(c.parent);
       lv_obj_remove_flag(ring_, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_flag(ring_, LV_OBJ_FLAG_SCROLLABLE);
@@ -122,7 +141,11 @@ class ApplianceTile : public tessera::Tile {
 
  private:
   enum Warning : unsigned { ERROR=1, ATTENTION=2, SALT=4, RINSE=8, DOS1=16, DOS2=32, MESSAGE=64 };
-  const tessera::Plugin *plugin_;
+  HomeConnect *plugin_;
+  Illustration picture_;
+  bool finish_=false;
+  bool animate_=true;
+  lv_obj_t *marks_[3]{}, *stages_[3]{};
   int width_=0, height_=0;
   bool wide_=false, detail_=false, open_=false, last_end_visible_=false;
   bool washer_options_=false, dishwasher_options_=false;
@@ -171,6 +194,78 @@ class ApplianceTile : public tessera::Tile {
     ui::set_text(obj, s);
     box(obj, x, y, w, ui::line_height(f));
   }
+  void illustrated(Device kind, const std::string &title, const std::string &hero,
+                   const std::string &warning, const std::string &context, const std::string &program,
+                   const std::string &end, int percent, int gap, int line) {
+    auto &pic = picture_;
+    pic.device = kind;
+    pic.open = open_ && status_ != Status::UNKNOWN;
+    pic.done = status_ == Status::FINISHED && !pic.open;
+    pic.percent = pic.open ? -1 : percent;
+    pic.stage = !open_ && (status_ == Status::RUNNING || status_ == Status::PAUSED)
+        ? stage_for(kind, phase_key_) : -1;
+    pic.motion = moving(status_, open_, pic.stage, animate_) && !(warning_bits_ & ERROR);
+    int h = height_;
+    const bool tall = detail_ && height_ > width_ && h >= 4*line + 2*gap;
+    const bool exact = kind == Device::WASHER ? (pic.stage >= 0 && std::string(phase_key_) != "f_prewash")
+        : (std::string(phase_key_) != "f_prerinse" && std::string(phase_key_) != "f_rinsing");
+    const bool strip = exact && marks_[0] && phase_on_ && pic.stage >= 0 && h >= 7*line + 5*gap;
+    if (strip) {
+      const char *washer[] = {"f_washing", "f_rinsing", "f_spin"};
+      const char *dish[] = {"f_mainwash", "f_finalrinse", "f_drying"};
+      const auto keys = kind == Device::WASHER ? washer : dish;
+      int span = (width_-2*gap)/3;
+      bool fits = true;
+      for (int i=0; i<3; ++i) fits &= ui::text_width(tr(keys[i]), Font::BODY) <= span;
+      if (fits) {
+        h -= line + 3*gap;
+        for (int i=0; i<3; ++i) {
+          int x = i*(span+gap);
+          const bool current = i == pic.stage;
+          box(marks_[i], x, h+gap, span, gap);
+          ui::set_fill(marks_[i], Tone::NORMAL, current ? theme::ACCENT : theme::TRACK);
+          visible(marks_[i],true);
+          const std::string text = tr(keys[i]);
+          const int w = ui::text_width(text,Font::BODY);
+          ui::set_color(stages_[i], current ? theme::INK : theme::MUTED);
+          label(stages_[i], text, Font::BODY, x+(span-w)/2, height_-line, w, line);
+        }
+      }
+    }
+    // Reserve room for the name and reading before allocating the picture.
+    const int reserve_text = std::max(ui::text_width(hero, Font::BODY), ui::text_width(title, Font::BODY));
+    const int room = std::max(width_/4, width_-reserve_text-2*gap);
+    const int size = tall ? std::min({width_, h*46/100, h-2*line-2*gap}) : std::min({h,width_*40/100,room});
+    box(pic.obj, tall ? (width_-size)/2 : 0, tall ? 0 : (h-size)/2, size, size);
+    visible(pic.obj,true);
+    lv_obj_invalidate(pic.obj);
+    const int x = tall ? 0 : size + 2*gap;
+    const int w = width_-x;
+    const int top = tall ? size + gap : 0;
+    const int space = h-top;
+    const int wanted = (!warning.empty() ? 1 : 0) + (!context.empty() ? 1 : 0);
+    const int reserve = std::min(wanted, (space-2*line-gap)/(line+gap)) * (line+gap);
+    const Font big = fitting(hero,w,space-line-gap-reserve,Font::VALUE);
+    const int bh = ui::line_height(big);
+    int used = line + gap + bh;
+    lv_obj_t *rows[] = {warning_,summary_,foot_,extra_,percentage_};
+    std::string text[] = {warning,context,end,program,percent >= 0 ? std::to_string(percent)+"%" : ""};
+    for (auto &row : text) {
+      if (row.empty() || used+gap+line > space || ui::text_width(row,Font::BODY) > w) row.clear();
+      else used += gap+line;
+    }
+    int y = top + std::max(0,(space-used)/2);
+    auto put = [&](lv_obj_t *obj, const std::string &str, Font font) {
+      int width = tall ? std::min(w,ui::text_width(str,font)) : w;
+      label(obj,str,font,x+(w-width)/2,y,width,ui::line_height(font));
+      y += ui::line_height(font)+gap;
+    };
+    ui::set_color(title_,theme::MUTED);
+    put(title_, !warning.empty() && text[0].empty() ? warning : title, Font::BODY);
+    put(hero_,hero,big);
+    for (int i=0; i<5; ++i) if (!text[i].empty()) put(rows[i],text[i],Font::BODY);
+  }
+
   void paint(uint32_t now) {
     if (!hero_) return;
     const Device kind = fixed_ == Device::UNKNOWN ? detected_ : fixed_;
@@ -178,32 +273,37 @@ class ApplianceTile : public tessera::Tile {
     const bool running = active(status_);
     const bool timed = show_remaining(status_, open_, seconds_);
     const bool good = status_ == Status::FINISHED;
-    const bool error = status_ == Status::ERROR || (warnings_on_ && (warning_bits_ & ERROR));
     const std::string warning = warning_text();
-    const bool tinted = error || !warning.empty() || good;
-    ui::set_card_color(error ? tessera::CardColor::RED : !warning.empty() ? tessera::CardColor::ORANGE :
-                      good ? tessera::CardColor::GREEN : tessera::CardColor::NONE);
-    // Let the card carry the status hue. Use the theme's foreground text
-    // colour rather than repeating orange/green ink on the tinted ground.
+    ui::set_card_color(tessera::CardColor::NONE);
     ui::set_color(icon_, theme::INK);
     ui::set_color(hero_, theme::INK);
     ui::set_color(warning_, theme::INK);
-    // Progress is a reading, not another warning. Keep it legible in both
-    // themes, using the normal accent only on a neutral card.
-    const auto progress_role = tinted ? theme::INK : theme::ACCENT;
+    const auto progress_role = theme::ACCENT;
     const std::string state = tr(open_ && status_ != Status::UNKNOWN ? "door_open" : status_key(status_));
-    const std::string hero = timed ? left() : state;
+    std::string hero = timed ? left() : state;
     const std::string prog = (running && program_on_ && *program_key_) ? tr(program_key_) : "";
     const std::string phase = (running && phase_on_ && *phase_key_) ? tr(phase_key_) : "";
     last_end_visible_ = end_on_ && now && deadline_.end > now;
     const std::string end = last_end_visible_
       ? tessera::fill(tr("end_at"), "time", tessera::clock_text(deadline_.end)) : "";
-    const bool has_progress = progress_on_ && (timed || good) && (good || progress_ >= 0);
+    const bool has_progress = progress_on_ && !open_ && (timed || good) && (good || progress_ >= 0);
     const int p = good ? 100 : std::max(0, progress_);
     const std::string pct = has_progress ? std::to_string(p) + "%" : "";
 
     const int gap = std::max(2, ui::px(4));
     const int body_h = ui::line_height(Font::BODY);
+    if (finish_ && last_end_visible_) hero = tessera::clock_text(deadline_.end);
+    if (picture_.obj) {
+      for (auto *obj : {icon_, title_, summary_, hero_, percentage_, foot_, extra_, warning_, track_, fill_,
+                        ring_, picture_.obj, marks_[0], marks_[1], marks_[2], stages_[0], stages_[1], stages_[2]})
+        if (obj) visible(obj, false);
+      picture_.motion = false;
+      if (kind != Device::UNKNOWN && width_ >= 5*body_h && height_ >= 2*body_h + gap) {
+        illustrated(kind, title, hero, warning, timed && status_ != Status::RUNNING ? state : phase,
+                    prog, end, has_progress ? p : -1, gap, body_h);
+        return;
+      }
+    }
     const int head_h = std::max(ui::line_height(Font::TITLE), ui::line_height(Font::ICON_SMALL));
     const int icon_w = ui::line_height(Font::ICON_SMALL) + gap;
     const int header_h = std::min(head_h, height_ / 3);
@@ -241,11 +341,12 @@ class ApplianceTile : public tessera::Tile {
       label(warning_, warning, Font::BODY, 0, bottom, width_, body_h);
       bottom -= gap;
     }
+    const std::string secondary = finish_ && last_end_visible_ ? left() : end;
     const std::string compact_info = (!timed || status_ != Status::RUNNING) ? (timed ? state : "") :
         (!side && !sub.empty() ? sub : "");
     std::string foot = detail_ ? joined(prog, phase) : compact_info;
-    const std::string detail_context = timed && status_ != Status::RUNNING ? state : end;
-    if (wide_ && end_on_ && !end.empty()) foot = joined(foot, end);
+    const std::string detail_context = timed && status_ != Status::RUNNING ? state : secondary;
+    if (wide_ && end_on_ && !end.empty()) foot = joined(foot, secondary);
     if (detail_ && !detail_context.empty() && bottom - hero_top >= minimum_hero + 2 * (body_h + gap)) {
       bottom -= body_h;
       label(extra_, detail_context, Font::BODY, 0, bottom, width_, body_h);
@@ -261,7 +362,7 @@ class ApplianceTile : public tessera::Tile {
     // A taller tile gets a ring and the rest of the width goes to the time.
     const int available = bottom - hero_top;
     const int ring_size = std::min(available, width_ / 3);
-    const bool use_ring = detail_ && ring_ && has_progress && ring_size >= 2 * body_h + gap;
+    const bool use_ring = ring_ && has_progress && ring_size >= 2 * body_h + gap;
     if (use_ring) {
       const int x = width_ - ring_size;
       box(ring_, x, hero_top + (available - ring_size) / 2, ring_size, ring_size);
@@ -299,6 +400,13 @@ class ApplianceTile : public tessera::Tile {
           hero_w, hero_h);
   }
 };
+
+void HomeConnect::loop() { if (!pictures.empty()) on_interval(millis()); }
+void HomeConnect::on_interval(uint32_t now_ms) {
+  if (pictures.empty()) return;
+  const auto busy = tessera::squeeze(tessera::Work::BACKGROUND);
+  for (auto *pic : pictures) pic->tick(now_ms, busy);
+}
 
 void HomeConnect::setup() { add_tile("appliance", [this]() { return new ApplianceTile(this); }); }
 }  // namespace esphome::home_connect

@@ -34,7 +34,13 @@
     "show_phase": "Show phase",
     "show_progress": "Show progress",
     "show_end": "Show estimated end time",
-    "show_warnings": "Show warnings"
+    "show_warnings": "Show warnings",
+    "display_style": "Display style",
+    "bar": "Time with bar",
+    "ring": "Time with ring",
+    "finish": "Finish time",
+    "illustration": "Illustration",
+    "animate": "Animate illustration"
   },
   "screen": {
     "appliance": "Appliance",
