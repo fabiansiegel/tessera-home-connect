@@ -270,8 +270,13 @@ class ApplianceTile : public tessera::Tile {
       label(obj,str,font,x+(w-width)/2,y,width,ui::line_height(font));
       y += ui::line_height(font)+gap;
     };
+    // Give the name the native title weight only when it costs no information.
+    const bool alert = !local_warning.empty() && text[0].empty();
+    const int extra = ui::line_height(Font::TITLE)-line;
+    const bool strong = !alert && ui::text_width(title,Font::TITLE) <= w && used+extra <= space;
+    if (strong) y = top + (space-used-extra)/2;
     ui::set_color(title_,theme::MUTED);
-    put(title_, !local_warning.empty() && text[0].empty() ? local_warning : title, Font::BODY);
+    put(title_, alert ? local_warning : title, strong ? Font::TITLE : Font::BODY);
     put(hero_,hero,big);
     for (int i=0; i<5; ++i) if (!text[i].empty()) put(rows[i],text[i],Font::BODY);
   }

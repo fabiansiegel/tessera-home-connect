@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2
+
+- Animate tumbling laundry, a changing waterline and a fast spin in the washer.
+- Draw two spray arms, angled plates and rising steam in the dishwasher.
+- Use the muted title style when the illustrated tile has room for it.
+
 ## 0.1.1
 
 - Add optional animated washer and dishwasher illustrations, a phase guide and selectable progress and finish-time layouts.

@@ -27,7 +27,7 @@ class ProjectTest(unittest.TestCase):
 
     def test_manifest(self):
         self.assertEqual(self.manifest["id"], "home_connect")
-        self.assertEqual(self.manifest["version"], "0.1.1")
+        self.assertEqual(self.manifest["version"], "0.1.2")
         self.assertEqual(len(self.manifest["tiles"]), 1)
         tile = self.manifest["tiles"][0]
         self.assertTrue(tile["from_device"])
