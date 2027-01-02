@@ -188,11 +188,11 @@ inline bool moving(Status status, bool open, int stage, bool animate) {
   return animate && status == Status::RUNNING && !open && stage >= 0;
 }
 
-enum class ZoneState { UNKNOWN, OFF, ACTIVE, HOT, BLOCKED };
+enum class ZoneState { UNKNOWN, OFF, ACTIVE, RESIDUAL_HEAT, BLOCKED };
 
 inline ZoneState zone_state(const std::string &raw) {
   const auto s = suffix(normalize(raw));
-  if (s == "residuelheat" || s == "residualheat" || s == "residual_heat") return ZoneState::HOT;
+  if (s == "residuelheat" || s == "residualheat" || s == "residual_heat") return ZoneState::RESIDUAL_HEAT;
   if (s == "active") return ZoneState::ACTIVE;
   if (s == "off") return ZoneState::OFF;
   if (s == "notselectable") return ZoneState::BLOCKED;
@@ -234,7 +234,7 @@ struct Hob {
   }
   const char *summary() const {
     if (connection == 0) return "unavailable";
-    if (count(ZoneState::HOT)) return "residual";
+    if (count(ZoneState::RESIDUAL_HEAT)) return "residual";
     if (count(ZoneState::ACTIVE)) return "active_count";
     if (count(ZoneState::UNKNOWN) && count(ZoneState::UNKNOWN) != 4) return "unavailable";
     if (power == 1) return "on";

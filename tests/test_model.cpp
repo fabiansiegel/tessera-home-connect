@@ -1,3 +1,8 @@
+// Reproduce the ESPHome helpers.h macro in standalone builds.
+#ifndef HOT
+#define HOT __attribute__((hot))
+#endif
+
 #include "../components/home_connect/model.h"
 #include <cassert>
 #include <iostream>
@@ -56,8 +61,8 @@ int main() {
   assert(!show_remaining(Status::UNKNOWN, false, 600));
   assert(!show_remaining(Status::FINISHED, false, 600));
   assert(!show_remaining(Status::RUNNING, false, 0));
-  assert(zone_state("residuelheat") == ZoneState::HOT);
-  assert(zone_state("ResidualHeat") == ZoneState::HOT);
+  assert(zone_state("residuelheat") == ZoneState::RESIDUAL_HEAT);
+  assert(zone_state("ResidualHeat") == ZoneState::RESIDUAL_HEAT);
   assert(zone_state("off") == ZoneState::OFF);
   assert(zone_state("notselectable") == ZoneState::BLOCKED);
   assert(zone_state("unknown") == ZoneState::UNKNOWN);
@@ -76,7 +81,7 @@ int main() {
   hob.power=0;
   for (auto &z : hob.zones) z.state=ZoneState::OFF;
   assert(std::string(hob.summary())=="off");
-  hob.zones[1].state=ZoneState::HOT;
+  hob.zones[1].state=ZoneState::RESIDUAL_HEAT;
   assert(std::string(hob.summary())=="residual");
   hob.zones[2].state=ZoneState::ACTIVE;
   assert(hob.count(ZoneState::ACTIVE)==1 && std::string(hob.summary())=="residual");

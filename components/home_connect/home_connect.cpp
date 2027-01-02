@@ -529,7 +529,7 @@ class HobTile : public View {
           z.minutes=minutes_left(remaining_seconds(timer["state"] | "",
               normalize(timer["attributes"]["unit_of_measurement"] | "")));
         }
-        if (z.state==ZoneState::ACTIVE || z.state==ZoneState::HOT) {
+        if (z.state==ZoneState::ACTIVE || z.state==ZoneState::RESIDUAL_HEAT) {
           const auto temp=e[key(i,'t')];
           const double t=number(temp["state"] | "");
           const std::string unit=temp["attributes"]["unit_of_measurement"] | "";
@@ -560,7 +560,7 @@ class HobTile : public View {
   }
   std::string reading(const Zone &z, bool compact) const {
     switch (z.state) {
-      case ZoneState::HOT: return compact ? "H" : tr("residual");
+      case ZoneState::RESIDUAL_HEAT: return compact ? "H" : tr("residual");
       case ZoneState::OFF: return compact ? "-" : tr("off");
       case ZoneState::BLOCKED: return compact ? "x" : tr("not_selectable");
       case ZoneState::UNKNOWN: return compact ? "?" : tr("unavailable");
@@ -592,7 +592,7 @@ class HobTile : public View {
         const int pos=cfg_.positions[i];
         const int left=gap+(pos%2)*(diameter+gap);
         const int top=(h_-side)/2+gap+(pos/2)*(diameter+gap);
-        const auto role=z.state==ZoneState::HOT ? theme::MARK_AMBER :
+        const auto role=z.state==ZoneState::RESIDUAL_HEAT ? theme::MARK_AMBER :
                         z.state==ZoneState::ACTIVE ? theme::MARK_BLUE : theme::INSTRUMENT_LINE;
         auto *ring=rings_[i];
         box(ring,left,top,diameter,diameter);
@@ -627,7 +627,7 @@ class HobTile : public View {
       ui::set_color(labels_[0],theme::MUTED);
       if (!row(0,name,f)) row(0,tr("hob"),Font::BODY);
     }
-    const int hot=hob_.count(ZoneState::HOT), active_n=hob_.count(ZoneState::ACTIVE);
+    const int hot=hob_.count(ZoneState::RESIDUAL_HEAT), active_n=hob_.count(ZoneState::ACTIVE);
     std::string summary=tr(hob_.summary());
     if (active_n) {
       const std::string count=std::string(tr("active_count"))+" "+std::to_string(active_n);
@@ -638,11 +638,11 @@ class HobTile : public View {
         !row(1,tr(hob_.summary()),Font::BODY)) row(1,hot ? "H" : "?",Font::BODY);
     if (hob_.connection==0) return;
     // Show hot and active zones first when the list cannot fit all four.
-    for (ZoneState state : {ZoneState::HOT,ZoneState::ACTIVE,ZoneState::UNKNOWN,
+    for (ZoneState state : {ZoneState::RESIDUAL_HEAT,ZoneState::ACTIVE,ZoneState::UNKNOWN,
                             ZoneState::BLOCKED,ZoneState::OFF}) {
       for (int i=0; i<4; ++i) {
         const auto &z=hob_.zones[i];
-        if (z.state!=state || (!expanded_ && state!=ZoneState::HOT && state!=ZoneState::ACTIVE)) continue;
+        if (z.state!=state || (!expanded_ && state!=ZoneState::RESIDUAL_HEAT && state!=ZoneState::ACTIVE)) continue;
         const std::string number=std::to_string((i+1)*100);
         const std::string name=plan ? std::string(tr(positions_[cfg_.positions[i]])) :
                                      std::string(tr("zone"))+" "+number;
