@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3
+
+- Replace appliance with washer, dishwasher and hob. Recreate existing tiles after upgrading.
+- Tap to open read-only details. Map hob positions explicitly to enable the plan view.
+
 ## 0.1.2
 
 - Animate tumbling laundry, a changing waterline and a fast spin in the washer.

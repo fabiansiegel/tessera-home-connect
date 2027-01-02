@@ -2,6 +2,10 @@
 
 This is a development candidate, not an already tested firmware binary.
 
+## 0.1.3 development checks
+
+This change replaces the old tile ID. Check both device pickers, tap all three tiles and verify that the details follow the right device across live changes, back and reopen. Check zone ordering, loss of connection, linked status, residual heat after power off and missing data against the actual panel. Verify all screen sizes and themes on the official strict bench. Host tests do not establish firmware compatibility.
+
 ## 0.1.1 development checks
 
 Run the project tests, including phase mapping and motion guards, and the official checker. The illustration needs a new strict firmware bench and visual inspection before deployment. Check animation on hardware during a real cycle, including pause, door open and missing phase. Earlier screenshots cover only the earlier layout.

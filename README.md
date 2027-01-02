@@ -2,7 +2,9 @@
 
 > Early beta source candidate. Validate the build on your own test screen before relying on it. No device controls are enabled.
 
-A read-only appliance status tile for Tessera screens and Home Assistant. It is designed for washing machines and dishwashers exposed by Home Connect-compatible integrations, including local implementations. It uses existing Home Assistant entities, not a direct Home Connect connection.
+Three read-only Tessera tiles for washing machines, dishwashers and four-zone hobs. They use Home Assistant entities, including local Home Connect implementations. Tap a tile to open a live, full-width detail card. Use Back to close it.
+
+**Breaking change in 0.1.3.** Record the assignments and layout of any old `appliance` tiles before upgrading. Remove them and recreate them as `washer` or `dishwasher`. There is no migration or compatibility alias.
 
 - Large remaining time, progress, program and phase.
 - Compact (1×1), wide (2×1) and detailed (2×2) layout; a narrow 1×2 tile also adapts to its space.
@@ -14,19 +16,31 @@ A read-only appliance status tile for Tessera screens and Home Assistant. It is 
 ## Set up
 
 1. Ensure your appliances already appear as devices with sensors in Home Assistant.
-2. Once the source repository exists and the firmware bench passes, use Tessera's **Plugins → Add with a link** and enter its GitHub repository URL. A repository with no release uses the default branch. For local testing instead, extract the archive and copy the entire `home_connect` folder into `/config/tessera-plugins/`.
+2. Use Tessera's **Plugins → Add with a link** and enter its GitHub repository URL. A repository with no release uses the default branch. For local testing instead, extract the archive and copy the entire `home_connect` folder into `/config/tessera-plugins/`.
 3. On the desired screen's Plugins tab, add the plugin, then build/update its firmware. Back up the current screen configuration and keep a normal firmware recovery path available.
-4. Open Layout, add **Appliance** from Plugins, and give it a display name.
-5. Use **Fill from a device**, select the appliance, then verify every selected entity. Choose the appliance type explicitly if automatic detection is uncertain.
+4. Open Layout, add **Washing machine**, **Dishwasher** or **Hob** from Plugins, and give it a display name.
+5. Use **Fill from a device**, select the appliance, then verify every selected entity. For a hob, continue with the hob instructions below.
 6. Assign **Remaining time sensor** and **Operation state**. Add the optional progress, active program, phase, door, connection, error and consumable sensors.
 7. Confirm the remaining-time unit (Auto reads the sensor's `unit_of_measurement`; override with hours/minutes/seconds if it is missing). Progress is assumed to be 0–100 percent.
 8. Choose a tile size, save and send; verify a running, paused and finished program before using it unattended.
+
+## Hob
+
+Match each numbered group (100, 200, 300, 400) to its zone state and power level. Timer and current temperature are optional and need a reported unit. A positive temperature is displayed only in °C. For Home Connect Direct, levels 10 to 90 represent 1 to 9 in half steps. Verify this against the panel. P and P+ indicate boost, ~ is keep warm and + indicates activity without a known level.
+
+The list uses zone numbers until all four positions are assigned uniquely. Check the physical positions against the appliance during normal cooking. Only then choose a position in each group. The plan appears where space permits. Compact tiles prioritize residual heat (H) even when power is off. A question mark means missing data. Linked zones are reported as a global flag because it does not identify a pair. Child lock, link and connection appear in the detail view as space permits. The lock and power switches are read only.
+
+Always use the appliance indicators to check heat. Home Assistant readings may be delayed or incomplete. If a custom installation exceeds Tessera's 1280-byte options limit, omit optional temperature or timer inputs.
+
+## Cycle details
+
+The washer and dishwasher share one renderer, one status model and the same animation code. The card adds available supply and door information, and optional numeric washer temperature (°C) and spin speed (rpm) when there is room. Missing sensors are omitted. Card state updates come from the originating tile.
 
 ## Display styles
 
 Under **Appearance → Display style**, choose **Illustration** for a machine next to the reading. Use 2×2 for the most detail. A 1×2 tile stacks the picture and reading. The drawing follows the reported phase, with a washer drum or dishwasher jets and steam. The highlighted phase is the current one. The strip is a guide, not a prediction of the program sequence.
 
-Assign the phase sensor and select the appliance type if automatic detection is inconclusive. An unknown device uses the standard layout. Missing or unsupported phases leave the picture still. Pausing, opening the door or switching off **Animate illustration** stops motion. The picture is symbolic and does not measure drum speed. The progress ring or bar uses the progress sensor. Warning text takes priority over optional details.
+The cycle tiles default to Illustration. Assign the phase sensor for animation. Missing or unsupported phases leave the picture still. Pausing, opening the door or switching off **Animate illustration** stops motion. The picture is symbolic and does not measure drum speed. The progress ring or bar uses the progress sensor. Warning text takes priority over optional details.
 
 **Automatic** keeps the original size-dependent layout. **Time with bar** and **Time with ring** prefer the selected progress indicator where space permits. **Finish time** shows an estimated clock time when a running cycle has a valid estimate and the end-time setting is enabled. Otherwise it falls back to remaining time or status. Cards use neutral backgrounds.
 

@@ -28,42 +28,75 @@ Font fitting(const std::string &text, int w, int h, Font largest) {
   return Font::BODY;
 }
 std::string value(JsonObjectConst e, const char *key) { return e[key]["state"] | ""; }
-bool is_set(JsonObjectConst options, const char *key) {
-  const char *s = options[key] | "";
-  return *s != 0;
+const char *device_key(Device d) {
+  return d == Device::WASHER ? "washer" : d == Device::DISHWASHER ? "dishwasher" : "hob";
 }
 }  // namespace
 
-class ApplianceTile : public tessera::Tile {
+// Both the grid and the native full-width card use these views. The card gets
+// a separate drawing tree and receives live state through Tessera's tile index.
+class View : public tessera::Tile {
  public:
-  explicit ApplianceTile(HomeConnect *plugin) : plugin_(plugin) {}
+  View(HomeConnect *plugin, Device device) : plugin_(plugin) { cfg_.device = device; }
+  void create(const tessera::TileContext &c) final {
+    tile_ = c.tile;
+    snprintf(name_, sizeof(name_), "%s", c.name ? c.name : "");
+    mount(c);
+  }
+  void expand(const tessera::CardContext &room, const Settings &settings) {
+    cfg_ = settings;
+    expanded_ = true;
+    tessera::TileContext c{};
+    c.parent=room.parent;
+    c.width=room.width;
+    c.height=room.height;
+    c.columns=c.rows=2;
+    mount(c);
+  }
+  void on_tap() final {
+    if (expanded_) return;
+    plugin_->detail = cfg_;
+    tessera::open_card(plugin_->plugin_id(), "detail", "", tile_, title());
+  }
+ protected:
+  virtual void mount(const tessera::TileContext &c) = 0;
+  HomeConnect *plugin_;
+  Settings cfg_;
+  bool expanded_=false;
+  int tile_=-1;
+  char name_[129]{};
+  const char *tr(const char *key) const { return plugin_->text(key); }
+  const char *title() const { return *name_ ? name_ : tr(device_key(cfg_.device)); }
+};
+
+class ApplianceTile : public View {
+ public:
+  using View::View;
   ~ApplianceTile() override {
     if (!picture_.obj) return;
     auto &list = plugin_->pictures;
     list.erase(std::remove(list.begin(), list.end(), &picture_), list.end());
   }
 
-  void create(const tessera::TileContext &c) override {
+  void mount(const tessera::TileContext &c) override {
     width_ = c.width;
     height_ = c.height;
     wide_ = c.columns >= 2 && c.rows == 1;
     detail_ = c.rows >= 2;
-    snprintf(name_, sizeof(name_), "%s", c.name ? c.name : "");
-    const std::string kind = c.options["appliance_type"] | "auto";
-    fixed_ = kind == "washer" ? Device::WASHER : kind == "dishwasher" ? Device::DISHWASHER : Device::UNKNOWN;
-    washer_options_ = is_set(c.options, "detergent1") || is_set(c.options, "detergent2");
-    dishwasher_options_ = is_set(c.options, "salt") || is_set(c.options, "rinse_aid");
-    const char *unit = c.options["duration_unit"] | "auto";
-    snprintf(unit_, sizeof(unit_), "%s", unit);
-    program_on_ = c.options["show_program"] | true;
-    phase_on_ = c.options["show_phase"] | true;
-    progress_on_ = c.options["show_progress"] | true;
-    end_on_ = c.options["show_end"] | true;
-    warnings_on_ = c.options["show_warnings"] | true;
-
-    const std::string style = c.options["display_style"] | "auto";
-    finish_ = style == "finish";
-    animate_ = c.options["animate"] | true;
+    std::string style = "illustration";
+    if (!expanded_) {
+      snprintf(cfg_.unit, sizeof(cfg_.unit), "%s", c.options["duration_unit"] | "auto");
+      cfg_.program = c.options["show_program"] | true;
+      cfg_.phase = c.options["show_phase"] | true;
+      cfg_.progress = c.options["show_progress"] | true;
+      cfg_.end = c.options["show_end"] | true;
+      cfg_.warnings = c.options["show_warnings"] | true;
+      cfg_.animate = c.options["animate"] | true;
+      style = c.options["display_style"] | "illustration";
+      finish_ = style == "finish";
+    } else {
+      for (auto &row : facts_) row = ui::label(c.parent, Font::BODY, theme::INK);
+    }
     if (style == "illustration") {
       picture_.create(c.parent);
       plugin_->pictures.push_back(&picture_);
@@ -107,14 +140,25 @@ class ApplianceTile : public tessera::Tile {
     const std::string connection = normalize(value(e, "connection"));
     if (connection == "off") status_ = Status::UNKNOWN;
     open_ = door_open(value(e, "door"));
-    std::string unit = unit_;
+    std::string unit = cfg_.unit;
     if (unit == "auto") unit = e["remaining"]["attributes"]["unit_of_measurement"] | "";
     seconds_ = remaining_seconds(value(e, "remaining"), normalize(unit));
     progress_ = progress_percent(value(e, "progress"));
     const std::string program = value(e, "program");
     const std::string phase = value(e, "phase");
-    const auto inferred = infer_device(program, phase, washer_options_, dishwasher_options_);
-    if (inferred != Device::UNKNOWN) detected_ = inferred;
+    if (expanded_) {
+      const bool wash = cfg_.device == Device::WASHER;
+      const auto a = value(e,wash ? "detergent1" : "salt");
+      const auto b = value(e,wash ? "detergent2" : "rinse_aid");
+      full_[0] = a == "full";
+      full_[1] = b == "full";
+      closed_ = value(e,"door") == "closed" || value(e,"door") == "off";
+      const auto temp = number(value(e,"temperature"));
+      const auto rpm = number(value(e,"spin_speed"));
+      const std::string unit_t = e["temperature"]["attributes"]["unit_of_measurement"] | "";
+      temp_ = temp>0 && temp<=100 && unit_t=="°C" ? static_cast<int>(temp) : -1;
+      rpm_ = rpm>0 && rpm<=3000 ? static_cast<int>(rpm) : -1;
+    }
     program_key_ = program_key(program);
     phase_key_ = phase_key(phase);
     warning_bits_ = 0;
@@ -128,39 +172,32 @@ class ApplianceTile : public tessera::Tile {
       const std::string msg = suffix(normalize(value(e, "message")));
       if (message_attention(msg)) warning_bits_ |= MESSAGE;
     }
-    deadline_.update(status_, open_, seconds_, tessera::epoch());
+    cfg_.deadline.update(status_, open_, seconds_, tessera::epoch());
     paint(tessera::epoch());
   }
 
   void on_tick(uint32_t now) override {
-    deadline_.update(status_, open_, seconds_, now);
-    const bool end_visible = end_on_ && now && deadline_.end > now;
+    cfg_.deadline.update(status_, open_, seconds_, now);
+    const bool end_visible = cfg_.end && now && cfg_.deadline.end > now;
     if (end_visible != last_end_visible_) paint(now);
   }
   void on_theme() override { paint(tessera::epoch()); }
 
  private:
   enum Warning : unsigned { ERROR=1, ATTENTION=2, SALT=4, RINSE=8, DOS1=16, DOS2=32, MESSAGE=64 };
-  HomeConnect *plugin_;
   Illustration picture_;
-  bool finish_=false;
-  bool animate_=true;
-  lv_obj_t *marks_[3]{}, *stages_[3]{};
+  bool finish_=false, closed_=false, full_[2]{};
+  int temp_=-1, rpm_=-1;
+  lv_obj_t *facts_[3]{}, *marks_[3]{}, *stages_[3]{};
   int width_=0, height_=0;
   bool wide_=false, detail_=false, open_=false, last_end_visible_=false;
-  bool washer_options_=false, dishwasher_options_=false;
-  bool program_on_=true, phase_on_=true, progress_on_=true, end_on_=true, warnings_on_=true;
-  char name_[129]{}, unit_[8]{};
-  Device fixed_=Device::UNKNOWN, detected_=Device::UNKNOWN;
   Status status_=Status::UNKNOWN;
   int seconds_=-1, progress_=-1;
   unsigned warning_bits_=0;
   const char *program_key_="", *phase_key_="";
-  Deadline deadline_;
   lv_obj_t *icon_{}, *title_{}, *summary_{}, *hero_{}, *percentage_{}, *foot_{}, *extra_{}, *warning_{};
   lv_obj_t *track_{}, *fill_{}, *ring_{};
 
-  const char *tr(const char *key) const { return plugin_->text(key); }
   std::string joined(const std::string &a, const std::string &b) const {
     return a.empty() ? b : b.empty() ? a : a + " · " + b;
   }
@@ -172,7 +209,7 @@ class ApplianceTile : public tessera::Tile {
     return tessera::fill(tessera::fill(tr("time_hours"), "h", std::to_string(minutes / 60)).c_str(), "m", rest);
   }
   std::string warning_text() const {
-    if (!warnings_on_ || !warning_bits_) return "";
+    if (!cfg_.warnings || !warning_bits_) return "";
     const Mapping items[] = {
       {"error", "warn_error"}, {"attention", "attention"}, {"salt","warn_salt"},
       {"rinse","warn_rinse"}, {"dos1","warn_dos1"}, {"dos2","warn_dos2"}, {"message","warn_message"}
@@ -204,12 +241,12 @@ class ApplianceTile : public tessera::Tile {
     pic.percent = pic.open ? -1 : percent;
     pic.stage = !open_ && (status_ == Status::RUNNING || status_ == Status::PAUSED)
         ? stage_for(kind, phase_key_) : -1;
-    pic.motion = moving(status_, open_, pic.stage, animate_) && !(warning_bits_ & ERROR);
+    pic.motion = moving(status_, open_, pic.stage, cfg_.animate) && !(warning_bits_ & ERROR);
     int h = height_;
     const bool tall = detail_ && height_ > width_ && h >= 4*line + 2*gap;
     const bool exact = kind == Device::WASHER ? (pic.stage >= 0 && std::string(phase_key_) != "f_prewash")
         : (std::string(phase_key_) != "f_prerinse" && std::string(phase_key_) != "f_rinsing");
-    const bool strip = exact && marks_[0] && phase_on_ && pic.stage >= 0 && h >= 7*line + 5*gap;
+    const bool strip = exact && marks_[0] && cfg_.phase && pic.stage >= 0 && h >= 7*line + 5*gap;
     if (strip) {
       const char *washer[] = {"f_washing", "f_rinsing", "f_spin"};
       const char *dish[] = {"f_mainwash", "f_finalrinse", "f_drying"};
@@ -229,6 +266,32 @@ class ApplianceTile : public tessera::Tile {
           const int w = ui::text_width(text,Font::BODY);
           ui::set_color(stages_[i], current ? theme::INK : theme::MUTED);
           label(stages_[i], text, Font::BODY, x+(span-w)/2, height_-line, w, line);
+        }
+      }
+    }
+    if (expanded_) {
+      if (status_ != Status::UNKNOWN && h >= 5*line+5*gap) {
+        const bool wash = kind == Device::WASHER;
+        std::string facts[3];
+        int n=0;
+        if (wash && active(status_)) {
+          if (temp_>0) facts[n++]=std::to_string(temp_)+" °C";
+          if (rpm_>0) facts[n++]=std::to_string(rpm_)+" "+tr("rpm");
+        }
+        const char *keys[] = {wash ? "supply1" : "salinity",wash ? "supply2" : "rinse"};
+        for (int j=0; j<2 && n<3; ++j)
+          if (full_[j]) facts[n++]=std::string(tr(keys[j]))+" · "+tr("full");
+        if (closed_ && n<3) facts[n++]=tr("door_closed");
+        if (n>0) {
+          const int cell = width_/n;
+          int drawn=0;
+          for (int j=0; j<n; ++j) {
+            const int fw=ui::text_width(facts[j],Font::BODY);
+            if (fw+gap>cell) continue;
+            label(facts_[j],facts[j],Font::BODY,j*cell+(cell-fw)/2,h-line,fw,line);
+            ++drawn;
+          }
+          if (drawn) h-=line+2*gap;
         }
       }
     }
@@ -283,31 +346,32 @@ class ApplianceTile : public tessera::Tile {
 
   void paint(uint32_t now) {
     if (!hero_) return;
-    const Device kind = fixed_ == Device::UNKNOWN ? detected_ : fixed_;
-    const std::string title = *name_ ? name_ : tr(kind == Device::WASHER ? "washer" : kind == Device::DISHWASHER ? "dishwasher" : "appliance");
+    const Device kind = cfg_.device;
+    const std::string title = this->title();
     const bool running = active(status_);
     const bool timed = show_remaining(status_, open_, seconds_);
     const bool good = status_ == Status::FINISHED;
     const std::string warning = warning_text();
-    ui::set_card_color(tessera::CardColor::NONE);
+    if (!expanded_) ui::set_card_color(tessera::CardColor::NONE);
     ui::set_color(icon_, theme::INK);
     ui::set_color(hero_, theme::INK);
     ui::set_color(warning_, theme::INK);
     const auto progress_role = theme::ACCENT;
     const std::string state = tr(open_ && status_ != Status::UNKNOWN ? "door_open" : status_key(status_));
     std::string hero = timed ? left() : state;
-    const std::string prog = (running && program_on_ && *program_key_) ? tr(program_key_) : "";
-    const std::string phase = (running && phase_on_ && *phase_key_) ? tr(phase_key_) : "";
-    last_end_visible_ = end_on_ && now && deadline_.end > now;
+    const std::string prog = (running && cfg_.program && *program_key_) ? tr(program_key_) : "";
+    const std::string phase = (running && cfg_.phase && *phase_key_) ? tr(phase_key_) : "";
+    last_end_visible_ = cfg_.end && now && cfg_.deadline.end > now;
     const std::string end = last_end_visible_
-      ? tessera::fill(tr("end_at"), "time", tessera::clock_text(deadline_.end)) : "";
-    const bool has_progress = progress_on_ && !open_ && (timed || good) && (good || progress_ >= 0);
+      ? tessera::fill(tr("end_at"), "time", tessera::clock_text(cfg_.deadline.end)) : "";
+    const bool has_progress = cfg_.progress && !open_ && (timed || good) && (good || progress_ >= 0);
     const int p = good ? 100 : std::max(0, progress_);
     const std::string pct = has_progress ? std::to_string(p) + "%" : "";
 
     const int gap = std::max(2, ui::px(4));
     const int body_h = ui::line_height(Font::BODY);
-    if (finish_ && last_end_visible_) hero = tessera::clock_text(deadline_.end);
+    if (finish_ && last_end_visible_) hero = tessera::clock_text(cfg_.deadline.end);
+    if (expanded_) for (auto *obj : facts_) visible(obj,false);
     if (picture_.obj) {
       for (auto *obj : {icon_, title_, summary_, hero_, percentage_, foot_, extra_, warning_, track_, fill_,
                         ring_, picture_.obj, marks_[0], marks_[1], marks_[2], stages_[0], stages_[1], stages_[2]})
@@ -361,7 +425,7 @@ class ApplianceTile : public tessera::Tile {
         (!side && !sub.empty() ? sub : "");
     std::string foot = detail_ ? joined(prog, phase) : compact_info;
     const std::string detail_context = timed && status_ != Status::RUNNING ? state : secondary;
-    if (wide_ && end_on_ && !end.empty()) foot = joined(foot, secondary);
+    if (wide_ && cfg_.end && !end.empty()) foot = joined(foot, secondary);
     if (detail_ && !detail_context.empty() && bottom - hero_top >= minimum_hero + 2 * (body_h + gap)) {
       bottom -= body_h;
       label(extra_, detail_context, Font::BODY, 0, bottom, width_, body_h);
@@ -416,6 +480,214 @@ class ApplianceTile : public tessera::Tile {
   }
 };
 
+// A hob has its own sensor model. The same renderer handles a compact summary,
+// a numbered list without a known layout, and a mapped four-zone plan.
+class HobTile : public View {
+ public:
+  using View::View;
+
+  void mount(const tessera::TileContext &c) override {
+    w_=c.width;
+    h_=c.height;
+    if (!expanded_) {
+      const char *connection = c.options["connection"] | "";
+      cfg_.has_connection = *connection != 0;
+      for (int i=0; i<4; ++i) {
+        const std::string pos = c.options[key(i,'p')] | "unset";
+        for (int p=0; p<4; ++p) if (pos == positions_[p]) cfg_.positions[i]=p;
+      }
+    }
+    panel_=ui::block(c.parent,theme::INSTRUMENT);
+    lv_obj_set_style_radius(panel_,ui::px(10),0);
+    for (auto &obj : labels_) obj=ui::label(c.parent,Font::BODY,theme::INK);
+    for (int i=0; i<4; ++i) {
+      rings_[i]=ui::block(c.parent,theme::TRACK);
+      lv_obj_set_style_radius(rings_[i],LV_RADIUS_CIRCLE,0);
+      lv_obj_set_style_bg_opa(rings_[i],LV_OPA_TRANSP,0);
+      lv_obj_set_style_border_width(rings_[i],std::max(2,ui::px(3)),0);
+      digits_[i]=ui::label(c.parent,Font::TITLE,theme::INSTRUMENT_INK);
+    }
+    paint();
+  }
+
+  void on_state(JsonObjectConst data) override {
+    JsonObjectConst e=data["entities"];
+    hob_=Hob{};
+    hob_.connection=binary_value(value(e,"connection"));
+    // A configured but unavailable connection must not show stale zones.
+    if (cfg_.has_connection && hob_.connection!=1) hob_.connection=0;
+    if (hob_.connection!=0) {
+      hob_.power=binary_value(value(e,"power"));
+      hob_.lock=binary_value(value(e,"lock"));
+      hob_.joined=binary_value(value(e,"joined"));
+      for (int i=0; i<4; ++i) {
+        auto &z=hob_.zones[i];
+        z.state=zone_state(value(e,key(i,'s').c_str()));
+        if (z.state==ZoneState::ACTIVE) {
+          z.level=power_level(value(e,key(i,'l').c_str()));
+          const auto timer=e[key(i,'m')];
+          z.minutes=minutes_left(remaining_seconds(timer["state"] | "",
+              normalize(timer["attributes"]["unit_of_measurement"] | "")));
+        }
+        if (z.state==ZoneState::ACTIVE || z.state==ZoneState::HOT) {
+          const auto temp=e[key(i,'t')];
+          const double t=number(temp["state"] | "");
+          const std::string unit=temp["attributes"]["unit_of_measurement"] | "";
+          if (unit=="°C" && t>0 && t<=500) z.temperature=static_cast<int>(std::lround(t));
+        }
+      }
+    }
+    paint();
+  }
+  void on_theme() override { paint(); }
+  void on_tick(uint32_t now) override {
+    if (!mapped(cfg_.positions)) return;
+    for (int i=0; i<4; ++i) {
+      if (hob_.zones[i].state==ZoneState::ACTIVE)
+        lv_obj_set_style_border_width(rings_[i],std::max(2,ui::px(now%2 ? 3 : 4)),0);
+    }
+  }
+
+ private:
+  Hob hob_;
+  lv_obj_t *panel_{};
+  int w_=0,h_=0;
+  lv_obj_t *labels_[7]{}, *rings_[4]{}, *digits_[4]{};
+  static constexpr const char *positions_[4]={"rl","rr","fl","fr"};
+  // Compact keys keep all four groups below the serialized options budget.
+  static std::string key(int i,char field) {
+    return std::string(1,field)+std::to_string(i+1);
+  }
+  std::string reading(const Zone &z, bool compact) const {
+    switch (z.state) {
+      case ZoneState::HOT: return compact ? "H" : tr("residual");
+      case ZoneState::OFF: return compact ? "-" : tr("off");
+      case ZoneState::BLOCKED: return compact ? "x" : tr("not_selectable");
+      case ZoneState::UNKNOWN: return compact ? "?" : tr("unavailable");
+      case ZoneState::ACTIVE: break;
+    }
+    if (z.level==-1) return compact ? "~" : tr("warm");
+    if (z.level==-2) return compact ? "P" : tr("boost");
+    if (z.level==-3) return compact ? "P+" : tr("boost2");
+    if (!z.level) return compact ? "+" : tr("on");
+    return std::to_string(z.level/10)+(z.level%10 ? tr("half_step") : "");
+  }
+  void paint() {
+    const int line=ui::line_height(Font::BODY), gap=std::max(2,ui::px(4));
+    for (auto *obj : labels_) visible(obj,false);
+    for (int i=0; i<4; ++i) {
+      visible(rings_[i],false);
+      visible(digits_[i],false);
+    }
+    const bool plan=mapped(cfg_.positions) && hob_.connection!=0;
+    const int side=plan ? std::min(h_,w_*44/100) : 0;
+    const int diameter=(side-3*gap)/2;
+    const bool plot=diameter>=2*line && w_-side-gap>=5*line;
+    const int x=plot ? side+gap : 0, width=w_-x;
+    visible(panel_,plot);
+    if (plot) {
+      box(panel_,0,(h_-side)/2,side,side);
+      for (int i=0; i<4; ++i) {
+        const auto &z=hob_.zones[i];
+        const int pos=cfg_.positions[i];
+        const int left=gap+(pos%2)*(diameter+gap);
+        const int top=(h_-side)/2+gap+(pos/2)*(diameter+gap);
+        const auto role=z.state==ZoneState::HOT ? theme::MARK_AMBER :
+                        z.state==ZoneState::ACTIVE ? theme::MARK_BLUE : theme::INSTRUMENT_LINE;
+        auto *ring=rings_[i];
+        box(ring,left,top,diameter,diameter);
+        lv_obj_set_style_border_width(ring,std::max(2,ui::px(3)),0);
+        lv_obj_set_style_border_color(ring,ui::color(role),0);
+        visible(ring,true);
+        const auto text=reading(z,true);
+        const Font f=fitting(text,diameter-2*gap,diameter-2*gap,Font::HEADLINE);
+        const int tw=ui::text_width(text,f), th=ui::line_height(f);
+        if (tw+2*gap>diameter) continue;
+        ui::set_font(digits_[i],f);
+        ui::set_text(digits_[i],text);
+        box(digits_[i],left+(diameter-tw)/2,top+(diameter-th)/2,tw,th);
+        visible(digits_[i],true);
+      }
+    }
+    int y=0;
+    auto row = [&](int idx,const std::string &text,Font font) {
+      const int height=ui::line_height(font);
+      if (text.empty() || y+height>h_ || ui::text_width(text,font)>width) return false;
+      auto *obj=labels_[idx];
+      ui::set_font(obj,font);
+      ui::set_text(obj,text);
+      box(obj,x,y,width,height);
+      visible(obj,true);
+      y+=height+gap;
+      return true;
+    };
+    if (!expanded_ && h_>=2*line+gap) {
+      const std::string name=title();
+      const auto f=fitting(name,width,h_-line-gap,Font::TITLE);
+      ui::set_color(labels_[0],theme::MUTED);
+      if (!row(0,name,f)) row(0,tr("hob"),Font::BODY);
+    }
+    const int hot=hob_.count(ZoneState::HOT), active_n=hob_.count(ZoneState::ACTIVE);
+    std::string summary=tr(hob_.summary());
+    if (active_n) {
+      const std::string count=std::string(tr("active_count"))+" "+std::to_string(active_n);
+      summary=hot ? summary+" · "+count : count;
+    }
+    const int keep=expanded_ && h_>=5*line+4*gap ? 4*(line+gap) : 0;
+    if (!row(1,summary,fitting(summary,width,h_-y-keep,Font::VALUE)) &&
+        !row(1,tr(hob_.summary()),Font::BODY)) row(1,hot ? "H" : "?",Font::BODY);
+    if (hob_.connection==0) return;
+    // Show hot and active zones first when the list cannot fit all four.
+    for (ZoneState state : {ZoneState::HOT,ZoneState::ACTIVE,ZoneState::UNKNOWN,
+                            ZoneState::BLOCKED,ZoneState::OFF}) {
+      for (int i=0; i<4; ++i) {
+        const auto &z=hob_.zones[i];
+        if (z.state!=state || (!expanded_ && state!=ZoneState::HOT && state!=ZoneState::ACTIVE)) continue;
+        const std::string number=std::to_string((i+1)*100);
+        const std::string name=plan ? std::string(tr(positions_[cfg_.positions[i]])) :
+                                     std::string(tr("zone"))+" "+number;
+        std::string text=name+" · "+reading(z,false);
+        auto append = [&](const std::string &part) {
+          if (ui::text_width(text+" · "+part,Font::BODY)<=width) text+=" · "+part;
+        };
+        if (z.minutes>0) append(tessera::format(tr("time_minutes"),z.minutes));
+        if (z.temperature>0) append(std::to_string(z.temperature)+" °C");
+        if (!row(i+2,text,Font::BODY)) row(i+2,number+" · "+reading(z,true),Font::BODY);
+      }
+    }
+    if (expanded_) {
+      std::string footer;
+      auto add = [&](const char *k,int flag) {
+        if (flag<0) return;
+        const std::string next=footer+(footer.empty()?"":" · ")+tr(k)+" "+tr(flag?"on":"off");
+        if (ui::text_width(next,Font::BODY)<=width) footer=next;
+      };
+      add("lock",hob_.lock);
+      add("joined",hob_.joined);
+      add("connection",hob_.connection);
+      row(6,footer,Font::BODY);
+    }
+  }
+};
+
+class Detail : public tessera::Card {
+ public:
+  explicit Detail(HomeConnect *plugin) : plugin_(plugin) {}
+  ~Detail() override { delete view_; }
+  void open(const tessera::CardContext &room) override {
+    const auto &cfg=plugin_->detail;
+    if (cfg.device==Device::HOB) view_=new HobTile(plugin_,cfg.device);
+    else view_=new ApplianceTile(plugin_,cfg.device);
+    view_->expand(room,cfg);
+  }
+  void on_state(JsonObjectConst data) override { view_->on_state(data); }
+  void on_theme() override { view_->on_theme(); }
+  void on_tick(uint32_t now) override { view_->on_tick(now); }
+ private:
+  HomeConnect *plugin_;
+  View *view_{};
+};
+
 void HomeConnect::loop() { if (!pictures.empty()) on_interval(millis()); }
 void HomeConnect::on_interval(uint32_t now_ms) {
   if (pictures.empty()) return;
@@ -423,5 +695,10 @@ void HomeConnect::on_interval(uint32_t now_ms) {
   for (auto *pic : pictures) pic->tick(now_ms, busy);
 }
 
-void HomeConnect::setup() { add_tile("appliance", [this]() { return new ApplianceTile(this); }); }
+void HomeConnect::setup() {
+  add_tile("washer", [this]() { return new ApplianceTile(this,Device::WASHER); });
+  add_tile("dishwasher", [this]() { return new ApplianceTile(this,Device::DISHWASHER); });
+  add_tile("hob", [this]() { return new HobTile(this,Device::HOB); });
+  add_card("detail", [this]() { return new Detail(this); }, true);
+}
 }  // namespace esphome::home_connect

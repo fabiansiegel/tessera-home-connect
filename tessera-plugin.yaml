@@ -1,5 +1,5 @@
 id: home_connect
-version: 0.1.2
+version: 0.1.3
 api: "0.27"
 icon: dishwasher
 maintainer: fabiansiegel
@@ -9,51 +9,43 @@ topics: [home]
 requires:
   esphome: 2026.6.2
 boards: any
-flash_kb: 48
+flash_kb: 68
 
 tiles:
-  - id: appliance
-    name: tile_name
-    icon: dishwasher
+  - id: washer
+    name: washer
+    icon: washing-machine
     sizes: { min: 1x1, max: 2x2 }
-    memory: 3200
+    memory: 4200
     example: tile_example
     from_device: true
     options:
-      - id: appliance_type
-        kind: choice
-        label: appliance_type
-        default: auto
-        choices:
-          - { value: auto, label: auto }
-          - { value: washer, label: washer }
-          - { value: dishwasher, label: dishwasher }
-      - { id: remaining, kind: entity, domains: [sensor], matches: [remaining_program_time, remaining_time], attributes: [unit_of_measurement], label: remaining }
-      - { id: operation, kind: entity, domains: [sensor], matches: [operation_state], label: operation }
-      - { id: progress, kind: entity, domains: [sensor], matches: [program_progress], attributes: [unit_of_measurement], label: progress }
-      - { id: program, kind: entity, domains: [sensor, select], matches: [active_program, selected_program], label: program }
-      - { id: phase, kind: entity, domains: [sensor], matches: [program_phase, process_phase], label: phase }
-      - { id: door, kind: entity, domains: [sensor, binary_sensor], matches: [door_state, door], label: door }
-      - { id: connection, kind: entity, domains: [binary_sensor], matches: [connection, connected], label: connection, group: extra_sensors }
-      - { id: salt, kind: entity, domains: [sensor, binary_sensor], matches: [salt, salt_low], label: salt, group: extra_sensors }
-      - { id: rinse_aid, kind: entity, domains: [sensor, binary_sensor], matches: [rinse_aid, rinse_aid_low], label: rinse_aid, group: extra_sensors }
+      - &remaining { id: remaining, kind: entity, domains: [sensor], matches: [remaining_program_time, remaining_time], attributes: [unit_of_measurement], label: remaining }
+      - &operation { id: operation, kind: entity, domains: [sensor], matches: [operation_state], label: operation }
+      - &progress { id: progress, kind: entity, domains: [sensor], matches: [program_progress], attributes: [unit_of_measurement], label: progress }
+      - &program { id: program, kind: entity, domains: [sensor, select], matches: [active_program, selected_program], label: program }
+      - &phase { id: phase, kind: entity, domains: [sensor], matches: [program_phase, process_phase], label: phase }
+      - &door { id: door, kind: entity, domains: [sensor, binary_sensor], matches: [door_state, door], label: door }
+      - &connection { id: connection, kind: entity, domains: [binary_sensor], matches: [connection, connected], label: connection, group: extra_sensors }
       - { id: detergent1, kind: entity, domains: [sensor, binary_sensor], matches: [i_dos_1_fill_level, i_dos_1_low], label: detergent1, group: extra_sensors }
       - { id: detergent2, kind: entity, domains: [sensor, binary_sensor], matches: [i_dos_2_fill_level, i_dos_2_low], label: detergent2, group: extra_sensors }
-      - { id: error, kind: entity, domains: [binary_sensor], matches: [fatal_error], label: error, group: extra_sensors }
-      - { id: message, kind: entity, domains: [sensor], matches: [message], label: message, group: extra_sensors }
-      - id: display_style
+      - &error { id: error, kind: entity, domains: [binary_sensor], matches: [fatal_error], label: error, group: extra_sensors }
+      - &message { id: message, kind: entity, domains: [sensor], matches: [message], label: message, group: extra_sensors }
+      - &display_style
+        id: display_style
         kind: choice
         label: display_style
         group: appearance
-        default: auto
+        default: illustration
         choices:
           - { value: auto, label: auto }
           - { value: bar, label: bar }
           - { value: ring, label: ring }
           - { value: finish, label: finish }
           - { value: illustration, label: illustration }
-      - { id: animate, kind: toggle, label: animate, default: true, group: appearance }
-      - id: duration_unit
+      - &animate { id: animate, kind: toggle, label: animate, default: true, group: appearance }
+      - &duration_unit
+        id: duration_unit
         kind: choice
         label: duration_unit
         group: appearance
@@ -63,8 +55,71 @@ tiles:
           - { value: h, label: hours }
           - { value: min, label: minutes }
           - { value: s, label: seconds }
-      - { id: show_program, kind: toggle, label: show_program, default: true, group: appearance }
-      - { id: show_phase, kind: toggle, label: show_phase, default: true, group: appearance }
-      - { id: show_progress, kind: toggle, label: show_progress, default: true, group: appearance }
-      - { id: show_end, kind: toggle, label: show_end, default: true, group: appearance }
-      - { id: show_warnings, kind: toggle, label: show_warnings, default: true, group: appearance }
+      - &show_program { id: show_program, kind: toggle, label: show_program, default: true, group: appearance }
+      - &show_phase { id: show_phase, kind: toggle, label: show_phase, default: true, group: appearance }
+      - &show_progress { id: show_progress, kind: toggle, label: show_progress, default: true, group: appearance }
+      - &show_end { id: show_end, kind: toggle, label: show_end, default: true, group: appearance }
+      - &show_warnings { id: show_warnings, kind: toggle, label: show_warnings, default: true, group: appearance }
+      - { id: temperature, kind: entity, domains: [sensor, select, number], matches: [temperature, wash_temperature], attributes: [unit_of_measurement], label: temperature, group: extra_sensors }
+      - { id: spin_speed, kind: entity, domains: [sensor, select, number], matches: [spin_speed, spin_speed_rpm], attributes: [unit_of_measurement], label: spin_speed, group: extra_sensors }
+  - id: dishwasher
+    name: dishwasher
+    icon: dishwasher
+    sizes: { min: 1x1, max: 2x2 }
+    memory: 4200
+    example: tile_example
+    from_device: true
+    options:
+      - *remaining
+      - *operation
+      - *progress
+      - *program
+      - *phase
+      - *door
+      - *connection
+      - { id: salt, kind: entity, domains: [sensor, binary_sensor], matches: [salt, salt_low], label: salt, group: extra_sensors }
+      - { id: rinse_aid, kind: entity, domains: [sensor, binary_sensor], matches: [rinse_aid, rinse_aid_low], label: rinse_aid, group: extra_sensors }
+      - *error
+      - *message
+      - *display_style
+      - *animate
+      - *duration_unit
+      - *show_program
+      - *show_phase
+      - *show_progress
+      - *show_end
+      - *show_warnings
+  - id: hob
+    name: hob
+    icon: stove
+    sizes: { min: 1x1, max: 2x2 }
+    memory: 4200
+    example: hob_example
+    from_device: true
+    options:
+      - { id: power, kind: entity, domains: [sensor, switch, select], matches: [power_state, power], label: power }
+      - *connection
+      - { id: lock, kind: entity, domains: [switch, binary_sensor], matches: [child_lock], label: lock }
+      - { id: joined, kind: entity, domains: [binary_sensor], matches: [join_zone], label: joined }
+      - { id: s1, kind: entity, domains: [sensor], matches: [zone_100_state], label: zone_state, group: zone1 }
+      - { id: l1, kind: entity, domains: [sensor], matches: [zone_100_power_level], label: zone_level, group: zone1 }
+      - { id: t1, kind: entity, domains: [sensor], matches: [zone_100_current_temperature], attributes: [unit_of_measurement], label: zone_temp, group: zone1 }
+      - { id: m1, kind: entity, domains: [sensor], matches: [zone_100_remaining_program_time], attributes: [unit_of_measurement], label: zone_timer, group: zone1 }
+      - { id: p1, kind: choice, label: position, group: zone1, default: unset, choices: &positions [{ value: unset, label: unset }, { value: fl, label: fl }, { value: fr, label: fr }, { value: rl, label: rl }, { value: rr, label: rr }] }
+      - { id: s2, kind: entity, domains: [sensor], matches: [zone_200_state], label: zone_state, group: zone2 }
+      - { id: l2, kind: entity, domains: [sensor], matches: [zone_200_power_level], label: zone_level, group: zone2 }
+      - { id: t2, kind: entity, domains: [sensor], matches: [zone_200_current_temperature], attributes: [unit_of_measurement], label: zone_temp, group: zone2 }
+      - { id: m2, kind: entity, domains: [sensor], matches: [zone_200_remaining_program_time], attributes: [unit_of_measurement], label: zone_timer, group: zone2 }
+      - { id: p2, kind: choice, label: position, group: zone2, default: unset, choices: *positions }
+      - { id: s3, kind: entity, domains: [sensor], matches: [zone_300_state], label: zone_state, group: zone3 }
+      - { id: l3, kind: entity, domains: [sensor], matches: [zone_300_power_level], label: zone_level, group: zone3 }
+      - { id: t3, kind: entity, domains: [sensor], matches: [zone_300_current_temperature], attributes: [unit_of_measurement], label: zone_temp, group: zone3 }
+      - { id: m3, kind: entity, domains: [sensor], matches: [zone_300_remaining_program_time], attributes: [unit_of_measurement], label: zone_timer, group: zone3 }
+      - { id: p3, kind: choice, label: position, group: zone3, default: unset, choices: *positions }
+      - { id: s4, kind: entity, domains: [sensor], matches: [zone_400_state], label: zone_state, group: zone4 }
+      - { id: l4, kind: entity, domains: [sensor], matches: [zone_400_power_level], label: zone_level, group: zone4 }
+      - { id: t4, kind: entity, domains: [sensor], matches: [zone_400_current_temperature], attributes: [unit_of_measurement], label: zone_temp, group: zone4 }
+      - { id: m4, kind: entity, domains: [sensor], matches: [zone_400_remaining_program_time], attributes: [unit_of_measurement], label: zone_timer, group: zone4 }
+      - { id: p4, kind: choice, label: position, group: zone4, default: unset, choices: *positions }
+cards:
+  - { id: detail, name: detail, wide: true }

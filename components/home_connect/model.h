@@ -9,7 +9,7 @@
 namespace esphome::home_connect {
 
 enum class Status { UNKNOWN, OFF, READY, RUNNING, PAUSED, DELAYED, ATTENTION, FINISHED, ERROR, ABORTING };
-enum class Device { UNKNOWN, WASHER, DISHWASHER };
+enum class Device { UNKNOWN, WASHER, DISHWASHER, HOB };
 
 inline std::string normalize(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
@@ -110,16 +110,6 @@ inline bool show_remaining(Status status, bool open, int seconds) {
   return active(status) && !open && seconds > 0;
 }
 
-inline Device infer_device(const std::string &program, const std::string &phase, bool washer_options, bool dishwasher_options) {
-  const std::string p = normalize(program);
-  if (p.find("laundrycare") != std::string::npos || (washer_options && !dishwasher_options)) return Device::WASHER;
-  if (p.find("dishcare") != std::string::npos || (dishwasher_options && !washer_options)) return Device::DISHWASHER;
-  const std::string f = suffix(normalize(phase));
-  if (f == "spinningfinal" || f == "washing" || f == "detectingload") return Device::WASHER;
-  if (f == "mainwash" || f == "finalrinse") return Device::DISHWASHER;
-  return Device::UNKNOWN;
-}
-
 // Keep the estimate anchored to a new device reading. Repeated state messages
 // with unchanged duration must not advance the estimate every second.
 struct Deadline {
@@ -196,5 +186,64 @@ inline int stage_for(Device device, const std::string &key) {
 
 inline bool moving(Status status, bool open, int stage, bool animate) {
   return animate && status == Status::RUNNING && !open && stage >= 0;
+}
+
+enum class ZoneState { UNKNOWN, OFF, ACTIVE, HOT, BLOCKED };
+
+inline ZoneState zone_state(const std::string &raw) {
+  const auto s = suffix(normalize(raw));
+  if (s == "residuelheat" || s == "residualheat" || s == "residual_heat") return ZoneState::HOT;
+  if (s == "active") return ZoneState::ACTIVE;
+  if (s == "off") return ZoneState::OFF;
+  if (s == "notselectable") return ZoneState::BLOCKED;
+  return ZoneState::UNKNOWN;
+}
+
+// Direct uses tenths, e.g. 65 = 6.5. Never infer activity from a saved level.
+inline int power_level(const std::string &raw) {
+  const auto s = normalize(raw);
+  if (s == "keepwarm") return -1;
+  if (s == "boost1") return -2;
+  if (s == "boost2") return -3;
+  if (s.size()!=2 || s[0]<'1' || s[0]>'9' || (s[1]!='0' && s[1]!='5')) return 0;
+  const int level = (s[0]-'0')*10 + s[1]-'0';
+  return level <= 90 ? level : 0;
+}
+
+inline bool mapped(const int (&positions)[4]) {
+  unsigned mask = 0;
+  for (int p : positions) {
+    if (p < 0 || p >= 4) return false;
+    mask |= 1u << p;
+  }
+  return mask == 15;
+}
+
+struct Zone {
+  ZoneState state = ZoneState::UNKNOWN;
+  int level = 0, minutes = -1, temperature = -1;
+};
+
+struct Hob {
+  Zone zones[4];
+  int power = -1, lock = -1, joined = -1, connection = -1;
+  int count(ZoneState state) const {
+    int n = 0;
+    for (const auto &zone : zones) n += zone.state == state;
+    return n;
+  }
+  const char *summary() const {
+    if (connection == 0) return "unavailable";
+    if (count(ZoneState::HOT)) return "residual";
+    if (count(ZoneState::ACTIVE)) return "active_count";
+    if (count(ZoneState::UNKNOWN) && count(ZoneState::UNKNOWN) != 4) return "unavailable";
+    if (power == 1) return "on";
+    if (power == 0 || count(ZoneState::OFF) == 4) return "off";
+    return "unavailable";
+  }
+};
+
+inline int binary_value(const std::string &raw) {
+  return raw=="on" ? 1 : raw=="off" ? 0 : -1;
 }
 }  // namespace esphome::home_connect

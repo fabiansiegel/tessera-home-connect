@@ -27,9 +27,27 @@ class ProjectTest(unittest.TestCase):
 
     def test_manifest(self):
         self.assertEqual(self.manifest["id"], "home_connect")
-        self.assertEqual(self.manifest["version"], "0.1.2")
-        self.assertEqual(len(self.manifest["tiles"]), 1)
-        tile = self.manifest["tiles"][0]
+        self.assertEqual(self.manifest["version"], "0.1.3")
+        tiles = {t["id"]: t for t in self.manifest["tiles"]}
+        self.assertEqual(set(tiles), {"washer", "dishwasher", "hob"})
+        self.assertEqual([c["id"] for c in self.manifest["cards"]], ["detail"])
+        cpp = (ROOT / "components/home_connect/home_connect.cpp").read_text()
+        self.assertEqual(set(re.findall(r'add_tile\("([a-z]+)"', cpp)), set(tiles))
+        fields = {}
+        for name, tile in tiles.items():
+            self.check_tile(tile)
+            fields[name] = {o["id"] for o in tile["options"]}
+            self.assertNotIn("appliance_type", fields[name])
+            self.assertLessEqual(len(tile["options"]), 24)
+            self.assertEqual(len(tile["options"]), len(fields[name]))
+        self.assertEqual(fields["washer"] - fields["dishwasher"],
+                         {"detergent1", "detergent2", "spin_speed", "temperature"})
+        self.assertEqual(fields["dishwasher"] - fields["washer"], {"salt", "rinse_aid"})
+        for n in range(1, 5):
+            for field in ("p", "s", "l", "t", "m"):
+                self.assertIn(f"{field}{n}", fields["hob"])
+
+    def check_tile(self, tile):
         self.assertTrue(tile["from_device"])
         self.assertEqual(tile["sizes"], {"min": "1x1", "max": "2x2"})
         keys = self.translations["en"]["app"]
@@ -44,12 +62,22 @@ class ProjectTest(unittest.TestCase):
             if option["kind"] == "entity":
                 self.assertNotIn("default", option)
 
+    def test_hob_payload(self):
+        hob = next(t for t in self.manifest["tiles"] if t["id"] == "hob")
+        payload = {}
+        for opt in hob["options"]:
+            if opt["kind"] == "entity":
+                payload[opt["id"]] = opt["domains"][0] + ".demo_kitchen_hob_" + opt["matches"][0]
+            else:
+                payload[opt["id"]] = "rl"
+        self.assertLessEqual(len(json.dumps(payload, separators=(",", ":")).encode()), 1280)
+
     def test_read_only(self):
         self.assertFalse(self.manifest.get("permissions"))
         self.assertNotIn("fetches", self.manifest)
         cpp = (ROOT / "components/home_connect/home_connect.cpp").read_text()
         self.assertNotRegex(cpp, r"tessera::(?:action|wish|send)\(")
-        self.assertNotIn("on_tap", cpp)
+        self.assertIn("tessera::open_card(", cpp)
         self.assertEqual(yaml.safe_load((ROOT / "plugin.yaml").read_text()), {"home_connect": None})
 
     def test_static_translation_keys(self):
@@ -64,9 +92,11 @@ class ProjectTest(unittest.TestCase):
         sample = yaml.safe_load((ROOT / "preview.yaml").read_text())
         for entity in sample["states"]:
             self.assertRegex(entity, r"^(?:binary_sensor|sensor)\.demo_")
+        configs = {t["id"]: {o["id"]: o for o in t["options"]} for t in self.manifest["tiles"]}
+        self.assertEqual(set(configs), {t["tile"] for t in sample["tiles"]})
         for tile in sample["tiles"]:
             for key, value in tile["options"].items():
-                if key in {o["id"] for o in self.manifest["tiles"][0]["options"] if o["kind"] == "entity"}:
+                if configs[tile["tile"]][key]["kind"] == "entity":
                     self.assertIn(value, sample["states"])
 
 
